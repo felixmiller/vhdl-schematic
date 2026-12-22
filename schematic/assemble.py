@@ -14,6 +14,8 @@ EMBED = [
     ("worker-b64", "worker.js.gz"),
     ("elk-b64", "elk.js.gz"),
     ("netlistsvg-b64", "netlistsvg.js.gz"),
+    ("skin-colour-b64", "skin-colour.svg.gz"),
+    ("skin-minimal-b64", "skin-minimal.svg.gz"),
     ("data-tar-b64", "data.tar.gz"),
     ("sources-b64", "sources.tar.gz"),
     ("yosys-wasm-b64", "yosys.wasm.gz"),

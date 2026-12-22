@@ -649,3 +649,17 @@ The ABC licence is no longer listed: ABC is not in this binary.
   https://felixmiller.github.io/vhdl-schematic/ (6.3 MB, 4.7 MB transferred
   with gzip). `PAGE=https://felixmiller.github.io/vhdl-schematic/ node
   schematic/test.mjs` passes in Chrome 156 and Firefox 146.
+
+## Colour schemes (2026-12-23)
+
+netlistsvg's skin (MIT) is black and white; TerosHDL colours its own copy.
+`schematic/make-skins.py` writes coloured skins from netlistsvg's: in every
+cell template the first body shape gets the fill of its category (inputs,
+outputs, constants, gates, arithmetic, comparators, multiplexers, flip-flops,
+sub-entities). The page uses tints of the Okabe-Ito palette (colour-blind
+safe hues) by default and offers a "minimal" scheme (only ports, flip-flops
+and sub-entities coloured) in the toolbar; switching redraws the last
+netlist with the same zoom, and the choice is kept in localStorage. Three
+candidates (pastel, Okabe-Ito, minimal) were compared on
+`schematic/examples/accu.vhd` (accumulator with every element type). The test
+(`schematic/test.mjs`) checks the colours before and after switching.

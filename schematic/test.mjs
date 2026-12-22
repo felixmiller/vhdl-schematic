@@ -40,7 +40,7 @@ async function run(name, { vhdl, top = '', extra = '', expectOk = true }) {
   }, { vhdl, top, extra });
   const r = await page.evaluate(() => window.schematic.show().then((x) => ({
     status: x.status, cells: x.cells, top: x.top, yosysMs: x.yosysMs, drawMs: x.drawMs,
-    svgBytes: x.svg ? x.svg.length : 0, error: x.error,
+    svgBytes: x.svg ? x.svg.length : 0, svgText: x.svg || '', error: x.error,
     statusText: document.getElementById('status').textContent,
   })));
   const ok = expectOk ? r.status === 0 && r.svgBytes > 0 : r.status !== 0 && /failed/.test(r.statusText);
@@ -76,5 +76,24 @@ end;`,
   top: 'full_adder',
 });
 await run('synth', { vhdl: null, extra: 'synth -flatten' });
+
+// Colour schemes: the full scheme fills flip-flops with Okabe-Ito yellow,
+// the minimal one with a pale yellow and leaves gates white.
+const fs = await import('node:fs');
+const accu = fs.readFileSync(path.join(here, 'examples/accu.vhd'), 'utf8');
+await page.evaluate(() => { document.getElementById('skin').value = 'colour'; });
+const full = await run('colours-full', { vhdl: accu, top: 'accu' });
+const switched = await page.evaluate(async () => {
+  const s = document.getElementById('skin');
+  s.value = 'minimal';
+  await s.onchange();
+  return window.schematic.redraw.svg;
+});
+await page.screenshot({ path: path.join(shots, `${kind}-colours-minimal.png`) });
+const okFull = full.svgText.includes('#f9f3b3') && full.svgText.includes('#f7d999');
+const okMin = switched.includes('#fff2cc') && !switched.includes('#f7d999');
+if (!okFull || !okMin) failed++;
+console.log(`${okFull && okMin ? 'ok  ' : 'FAIL'} colour switch: full scheme ${okFull ? 'present' : 'MISSING'}, minimal after switch ${okMin ? 'present' : 'MISSING'}`);
+await page.evaluate(() => { document.getElementById('skin').value = 'colour'; });
 await browser.close();
 process.exitCode = failed ? 1 : 0;

@@ -138,6 +138,46 @@ function download(id, text, type) {
   a.hidden = false;
 }
 
+// Colour schemes: skins made by make-skins.py from netlistsvg's skin.
+const skins = {};
+function currentSkin() { return skins[$('skin').value] || netlistsvg.digitalSkin; }
+
+// Draw a Yosys JSON netlist with the current skin. keepView: same zoom and
+// position as before (redraw after a skin change).
+async function draw(json, keepView) {
+  const t1 = performance.now();
+  const netlist = JSON.parse(json);
+  // Yosys writes attribute values as bit strings ("000...1"); the schema of
+  // netlistsvg 1.0.2 wants the top attribute as the number 0 or 1.
+  // $scopeinfo cells (left by flatten, no ports) would only add labels.
+  for (const m of Object.values(netlist.modules)) {
+    if (typeof m.attributes?.top === 'string') m.attributes.top = parseInt(m.attributes.top, 2);
+    for (const [name, cell] of Object.entries(m.cells || {})) {
+      if (cell.type === '$scopeinfo') delete m.cells[name];
+    }
+  }
+  // render() logs layout errors and then resolves without a result.
+  const svgText = await netlistsvg.render(currentSkin(), netlist);
+  if (typeof svgText !== 'string') throw new Error('netlistsvg could not lay out this netlist (see the browser console)');
+  const drawMs = performance.now() - t1;
+  $('view').innerHTML = svgText;
+  view.svg = $('view').querySelector('svg');
+  if (keepView) applyTransform(); else fit();
+  download('dl-svg', svgText, 'image/svg+xml');
+  const top = Object.keys(netlist.modules).find((m) => netlist.modules[m].attributes?.top)
+    || Object.keys(netlist.modules)[0];
+  const cells = Object.keys(netlist.modules[top].cells).length;
+  $('info').textContent = `${top}: ${cells} cells`;
+  return { svg: svgText, top, cells, drawMs };
+}
+
+$('skin').onchange = async () => {
+  try { localStorage.setItem('vhdl-schematic-skin', $('skin').value); } catch (e) { /* no storage */ }
+  if (state.netlistJson) {
+    try { state.redraw = await draw(state.netlistJson, true); } catch (e) { setStatus(`drawing failed: ${e}`, true); }
+  }
+};
+
 async function show() {
   if (!state.ready) return null;
   $('run').disabled = true;
@@ -164,32 +204,11 @@ async function show() {
     return result;
   }
   try {
-    const t1 = performance.now();
-    // render() logs layout errors and then resolves without a result.
-    const netlist = JSON.parse(json);
-    // Yosys writes attribute values as bit strings ("000...1"); the schema of
-    // netlistsvg 1.0.2 wants the top attribute as the number 0 or 1.
-    // $scopeinfo cells (left by flatten, no ports) would only add labels.
-    for (const m of Object.values(netlist.modules)) {
-      if (typeof m.attributes?.top === 'string') m.attributes.top = parseInt(m.attributes.top, 2);
-      for (const [name, cell] of Object.entries(m.cells || {})) {
-        if (cell.type === '$scopeinfo') delete m.cells[name];
-      }
-    }
-    const svgText = await netlistsvg.render(netlistsvg.digitalSkin, netlist);
-    if (typeof svgText !== 'string') throw new Error('netlistsvg could not lay out this netlist (see the browser console)');
-    const tDraw = performance.now() - t1;
-    $('view').innerHTML = svgText;
-    view.svg = $('view').querySelector('svg');
-    fit();
-    download('dl-svg', svgText, 'image/svg+xml');
+    const d = await draw(json, false);
     download('dl-json', json, 'application/json');
-    const topName = Object.keys(netlist.modules).find((m) => netlist.modules[m].attributes?.top)
-      || Object.keys(netlist.modules)[0];
-    const cells = Object.keys(netlist.modules[topName].cells).length;
-    $('info').textContent = `${topName}: ${cells} cells`;
-    setStatus(`done: GHDL + Yosys ${(tYosys / 1000).toFixed(2)} s, drawing ${(tDraw / 1000).toFixed(2)} s`);
-    Object.assign(result, { svg: svgText, top: topName, cells, drawMs: tDraw });
+    state.netlistJson = json;
+    setStatus(`done: GHDL + Yosys ${(tYosys / 1000).toFixed(2)} s, drawing ${(d.drawMs / 1000).toFixed(2)} s`);
+    Object.assign(result, d);
   } catch (e) {
     setStatus(`drawing failed: ${e}`, true);
     result.error = String(e);
@@ -223,6 +242,13 @@ async function init() {
     setStatus('unpacking…');
     // netlistsvg needs the global ELK of elkjs.
     await Promise.all([startWorker(), loadScript('elk-b64').then(() => loadScript('netlistsvg-b64'))]);
+    const dec = new TextDecoder();
+    skins.colour = dec.decode(await unpack('skin-colour-b64'));
+    skins.minimal = dec.decode(await unpack('skin-minimal-b64'));
+    try {
+      const saved = localStorage.getItem('vhdl-schematic-skin');
+      if (saved && skins[saved]) $('skin').value = saved;
+    } catch (e) { /* no storage */ }
     const [wasm, data] = await Promise.all([unpack('yosys-wasm-b64'), unpack('data-tar-b64')]);
     setStatus('compiling…');
     worker.postMessage({ type: 'init', wasm, data }, [wasm, data]);

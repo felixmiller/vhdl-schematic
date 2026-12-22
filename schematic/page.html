@@ -76,7 +76,9 @@
     WebAssembly module as a whole is GPL-3.0), Yosys ISC, GNAT runtime
     GPL-3.0 with the GCC Runtime Library Exception,
     wasi-libc and LLVM runtimes MIT and Apache-2.0 WITH LLVM-exception,
-    browser_wasi_shim MIT OR Apache-2.0, netlistsvg MIT, elkjs EPL-1.0.
+    browser_wasi_shim MIT OR Apache-2.0, netlistsvg MIT (also its skin, which
+    the colour schemes are made from; full colours are tints of the Okabe-Ito
+    palette), elkjs EPL-1.0.
     <a id="sources" href="#">Download the sources archive</a> (patches,
     build scripts, licence texts and the exact source versions).</small></p>
   </details>
@@ -86,6 +88,10 @@
     <button id="zoom-in" title="zoom in">+</button>
     <button id="zoom-out" title="zoom out">−</button>
     <button id="fit">fit</button>
+    <label>colours <select id="skin">
+      <option value="colour" selected>full</option>
+      <option value="minimal">minimal</option>
+    </select></label>
     <a id="dl-svg" hidden download="schematic.svg">SVG</a>
     <a id="dl-json" hidden download="netlist.json">JSON</a>
     <small id="info"></small>

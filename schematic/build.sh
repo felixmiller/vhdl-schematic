@@ -28,6 +28,11 @@ gz "$T/worker.js" "$T/worker.js.gz"
 gz "$S/tools/node_modules/netlistsvg/built/netlistsvg.bundle.js" "$T/netlistsvg.js.gz"
 gz "$S/tools/node_modules/elkjs/lib/elk.bundled.js" "$T/elk.js.gz"
 
+# Colour schemes for netlistsvg: Okabe-Ito tints (default) and minimal.
+python3 -I "$S/make-skins.py" "$S/tools/node_modules/netlistsvg/lib/default.svg" "$T/skins"
+gz "$T/skins/okabe-ito.svg" "$T/skin-colour.svg.gz"
+gz "$T/skins/minimal.svg" "$T/skin-minimal.svg.gz"
+
 # yosys.wasm without DWARF and name section.
 "$SDK/bin/llvm-strip" --strip-all "$YOSYS_WASM" -o "$T/yosys.wasm"
 gz "$T/yosys.wasm" "$T/yosys.wasm.gz"
@@ -49,7 +54,8 @@ cp "$root"/wasi-glue/*.c "$A/build/wasi-glue/"
 cp "$root"/scripts/wasi-libghdl-build.sh "$root"/scripts/yosys-wasi-build.sh \
    "$root"/docker/wasi.Dockerfile "$root"/docker/wasm.Dockerfile \
    "$root"/docker/alire-setup.sh "$A/build/"
-cp "$S"/page.html "$S"/page.js "$S"/worker.js "$S"/build.sh "$S"/assemble.py "$A/schematic/"
+cp "$S"/page.html "$S"/page.js "$S"/worker.js "$S"/build.sh "$S"/assemble.py \
+   "$S"/make-skins.py "$A/schematic/"
 cp "$root/ghdl/COPYING.md" "$A/LICENSES/GHDL-GPL-2.0.md"
 cp "$root/yosys/frontends/ghdl/lib/LICENSE" "$A/LICENSES/ghdl-yosys-plugin-GPL-3.0.txt"
 cp "$root/yosys/COPYING" "$A/LICENSES/Yosys-ISC.txt"
