@@ -639,3 +639,13 @@ it is not used. The page is now 6.3 MB instead of 24.0 MB: yosys.wasm
 3.5 MB gzipped, elkjs 0.39 MB, VHDL libraries and Yosys data 0.45 MB,
 netlistsvg 0.22 MB, sources archive 0.06 MB (all before base64).
 The ABC licence is no longer listed: ABC is not in this binary.
+
+## Published (2026-12-22)
+
+- Repository: https://github.com/felixmiller/vhdl-schematic (this directory,
+  submodules `ghdl` and `yosys` on the forks `felixmiller/ghdl` branch `wasm`
+  and `felixmiller/yosys` branch `ghdl-frontend`).
+- Page (GitHub Pages from `main`, `/docs`):
+  https://felixmiller.github.io/vhdl-schematic/ (6.3 MB, 4.7 MB transferred
+  with gzip). `PAGE=https://felixmiller.github.io/vhdl-schematic/ node
+  schematic/test.mjs` passes in Chrome 156 and Firefox 146.

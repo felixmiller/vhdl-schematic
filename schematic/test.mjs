@@ -14,7 +14,8 @@ const pw = await import(pathToFileURL(kind === 'firefox'
 const binary = process.argv[2] || (kind === 'firefox'
   ? `${process.env.HOME}/.cache/ms-playwright/firefox-1509/firefox/firefox`
   : `${process.env.HOME}/.cache/ms-playwright/chromium_headless_shell-1248/chrome-headless-shell-linux64/chrome-headless-shell`);
-const page_url = pathToFileURL(process.env.PAGE || path.join(root, 'docs/index.html')).href;
+const page_url = /^https?:/.test(process.env.PAGE || '') ? process.env.PAGE
+  : pathToFileURL(process.env.PAGE || path.join(root, 'docs/index.html')).href;
 const shots = path.join(root, 'build/schematic');
 
 const browser = await pw[kind].launch({ executablePath: binary });
