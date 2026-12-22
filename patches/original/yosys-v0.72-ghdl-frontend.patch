@@ -1,0 +1,64 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index b0e4b6c..04d0217 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -65,6 +65,7 @@ option(YOSYS_WITH_PYTHON "Enable Python integration" OFF)
+ 
+ option(YOSYS_USE_BUNDLED_LIBS "Use bundled third-party libraries" OFF)
+ 
++set(YOSYS_GHDL_DIR "" CACHE PATH "GHDL install prefix for the static VHDL frontend (empty to disable)")
+ set(YOSYS_VERIFIC_DIR "" CACHE FILEPATH "Path to the Verific source code (empty to disable)")
+ set(YOSYS_VERIFIC_COMPONENTS "" CACHE STRING
+ 	"List of Verific components to link (empty for autodetect)")
+diff --git a/frontends/CMakeLists.txt b/frontends/CMakeLists.txt
+index 8abe1a1..62ba763 100644
+--- a/frontends/CMakeLists.txt
++++ b/frontends/CMakeLists.txt
+@@ -1,6 +1,9 @@
+ add_subdirectory(aiger)
+ add_subdirectory(ast)
+ add_subdirectory(blif)
++if (YOSYS_GHDL_DIR)
++    add_subdirectory(ghdl)
++endif()
+ add_subdirectory(json)
+ add_subdirectory(liberty)
+ add_subdirectory(rpc)
+diff --git a/frontends/ghdl/CMakeLists.txt b/frontends/ghdl/CMakeLists.txt
+new file mode 100644
+index 0000000..5b41f7e
+--- /dev/null
++++ b/frontends/ghdl/CMakeLists.txt
+@@ -0,0 +1,32 @@
++# Statically linked GHDL frontend.  Replaces ENABLE_GHDL of the old Makefile.
++#
++# lib/            ghdl-yosys-plugin sources
++# YOSYS_GHDL_DIR  GHDL install prefix: include/ghdl/synth.h, lib/libghdl.a and
++#                 lib/libghdl.link (extra libraries, i.e. the Ada runtime)
++file(STRINGS ${YOSYS_GHDL_DIR}/lib/libghdl.link ghdl_link_libs)
++
++yosys_pass(ghdl
++	lib/src/ghdl.cc
++	DEFINITIONS
++		YOSYS_ENABLE_GHDL
++	INCLUDE_DIRS
++		${YOSYS_GHDL_DIR}/include
++	LIBRARIES
++		${YOSYS_GHDL_DIR}/lib/libghdl.a
++		${ghdl_link_libs}
++	REQUIRES
++		vhdl_rename
++)
++
++yosys_pass(vhdl_rename
++	lib/src/ghdl_rename.cc
++)
++
++yosys_backend(vhdl
++	lib/src/vhdl_backend.cc
++	lib/src/vhdl_backend.h
++	REQUIRES
++		bmuxmap
++		demuxmap
++		clean_zerowidth
++)

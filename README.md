@@ -1,0 +1,81 @@
+# VHDL schematic in the browser: GHDL and Yosys in WebAssembly
+
+**Try it:** <https://felixmiller.github.io/vhdl-schematic/>
+
+A single web page that turns VHDL into a schematic. GHDL 6.1.0 and Yosys
+0.72 (with ghdl-yosys-plugin) are compiled into one WebAssembly module and
+run in your browser; nothing is sent anywhere. The page is one
+self-contained HTML file (6.3 MB) that also works when opened from disk.
+
+The schematic follows TerosHDL's schematic viewer: Yosys runs
+`ghdl --std=08 -fsynopsys design.vhd -e top; hierarchy -top top; proc;
+write_json`, and [netlistsvg](https://github.com/nturley/netlistsvg) draws
+the JSON netlist. Extra Yosys commands (`opt`, `flatten`, `synth`, ...) can be
+added after `proc`.
+
+Needs a browser with WebAssembly exception handling in its current form
+(exnref): tested with Chrome 156 and Firefox 146, Safari untested.
+
+## What is in this repository
+
+The page is the end of a longer port, documented step by step in
+[NOTES.md](NOTES.md):
+
+1. **GHDL as WebAssembly** (part 1): the GHDL simulator (always `--interp`)
+   built with GNAT-LLVM and Emscripten, running GHDL's regression suite
+   under Node.
+2. **GHDL inside a WASI Yosys** (part 2): `libghdl.a` for wasm32-wasip1 and
+   ghdl-yosys-plugin linked statically into Yosys, so Yosys has a built-in
+   `ghdl` command without plugin loading. Includes the exception-handling
+   glue needed to run Ada (GNAT runtime) and C++ (libc++abi) in one module.
+3. **The schematic page** (part 3), with a reduced Yosys (no ABC, only the
+   commands the page needs).
+
+| Path | Content |
+|---|---|
+| `docs/index.html` | the page (served by GitHub Pages) |
+| `schematic/` | page sources and `build.sh`, which assembles `docs/index.html` |
+| `ghdl/`, `yosys/` | submodules: GHDL and Yosys with the changes (branches `wasm` and `ghdl-frontend`) |
+| `patches/` | the same changes as patch files against GHDL `v6.1.0` and Yosys `v0.72` |
+| `wasi-glue/` | exception-handling glue between the GNAT runtime and libc++abi |
+| `scripts/` | build and test scripts (run inside the Docker images) |
+| `docker/` | Docker images: native reference builds, GNAT-LLVM with Emscripten, WASI |
+| `toolchain-check/`, `mixed-check/`, `libghdl-check/` | checks of the toolchain, of Ada and C++ in one module, of libghdl |
+| `demo/` | an earlier, multi-file browser demo (iCE40 synthesis) |
+| `bench/` | simulator benchmarks |
+
+## Building
+
+Everything builds in Docker containers. In short (details and all checks in
+NOTES.md):
+
+```
+git clone --recurse-submodules <this repository>
+docker build -f docker/native.Dockerfile -t ghdl-native:24.04 docker
+docker build -f docker/wasm.Dockerfile -t ghdl-wasm:16.1.5 docker
+docker build -f docker/wasi.Dockerfile -t ghdl-wasi:33 docker
+# wasi-sdk 33 into ext/wasi-sdk (see NOTES.md for the download and checksum)
+scripts/docker-run.sh ghdl-native:24.04 bash scripts/native-build.sh
+scripts/docker-run.sh ghdl-wasi:33 bash scripts/wasi-libghdl-build.sh gen rts c ada lib install
+EXTRA_CMAKE='-DYOSYS_WITHOUT_ABC=ON -DYOSYS_COMPONENTS=ghdl;hierarchy;proc;opt;flatten;synth;write_json;stat;tee' \
+  scripts/docker-run.sh ghdl-wasi:33 bash scripts/yosys-wasi-build.sh yosys-wasi-small /work/build/wasi/install
+(cd schematic/tools && npm ci)
+bash schematic/build.sh        # writes docs/index.html
+node schematic/test.mjs        # headless browser test
+```
+
+The toolchain is GNAT-LLVM 16.1.5 (through Alire, from
+[ovenpasta/alire-index-gnat-llvm](https://github.com/ovenpasta/alire-index-gnat-llvm)),
+wasi-sdk 33 and, for part 1, emsdk 5.0.2.
+
+## Licences
+
+The WebAssembly module contains GHDL (GPL-2.0-or-later) and
+ghdl-yosys-plugin (GPL-3.0), so it is distributed under the GPL-3.0 as a
+whole. The files of this repository are under the GPL-3.0 as well
+([LICENSE](LICENSE)). Other parts keep their own licences: Yosys ISC, GNAT
+runtime GPL-3.0 with the GCC Runtime Library Exception, wasi-libc and the
+LLVM runtimes MIT and Apache-2.0 WITH LLVM-exception, browser_wasi_shim MIT
+OR Apache-2.0, netlistsvg MIT, elkjs EPL-1.0 (a separate program in the page,
+it only exchanges the JSON netlist with the WebAssembly module). The page
+offers its full sources archive, with all licence texts, under "About".

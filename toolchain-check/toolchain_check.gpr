@@ -1,0 +1,45 @@
+--  Milestone 2: GNAT-LLVM 16.1.5 + rts-wasm-emcc-eh + emsdk 5.0.2.
+--  Build with: alr exec -- gprbuild -P toolchain_check.gpr -XOPT=O1
+project Toolchain_Check is
+
+   type Opt_Type is ("O0", "O1", "O2");
+   Opt : Opt_Type := external ("OPT", "O1");
+   RTS := external ("RTS", "rts-wasm-emcc-eh");
+
+   for Target use "llvm";
+   for Runtime ("Ada") use
+     external ("GNAT_LLVM_PREFIX") & "/lib/gnat-llvm/wasm32/" & RTS;
+
+   for Source_Dirs use ("src/");
+   for Object_Dir use "obj/" & Opt;
+   for Exec_Dir use "bin/" & Opt;
+   for Create_Missing_Dirs use "True";
+   for Main use ("toolchain_check.adb");
+
+   Opt_Switch := "";
+   case Opt is
+      when "O0" => Opt_Switch := "-O0";
+      when "O1" => Opt_Switch := "-O";   --  what GHDL uses
+      when "O2" => Opt_Switch := "-O2";
+   end case;
+
+   package Compiler is
+      --  GHDL default build flags: -gnat12 -g -O -gnata
+      for Default_Switches ("Ada") use
+        ("--target=wasm32", "-gnat12", "-g", Opt_Switch, "-gnata", "-gnatwa");
+   end Compiler;
+
+   package Builder is
+      for Executable ("toolchain_check.adb") use "toolchain_check.js";
+   end Builder;
+
+   package Linker is
+      for Driver use "emcc";
+      for Switches ("Ada") use
+        ("-fwasm-exceptions", "-sSUPPORT_LONGJMP=wasm",
+         "-sEXIT_RUNTIME=1", "-sNODERAWFS=1",
+         "-sSTACK_SIZE=8MB", "-sALLOW_MEMORY_GROWTH=1",
+         Project'Project_Dir & "obj/" & Opt & "/c/tc_c.o");
+   end Linker;
+
+end Toolchain_Check;

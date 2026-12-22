@@ -1,0 +1,126 @@
+diff --git a/.gitmodules b/.gitmodules
+index d951c8d01..6164d143a 100644
+--- a/.gitmodules
++++ b/.gitmodules
+@@ -24,3 +24,6 @@
+ 	path = libs/symfpu
+ 	url = https://github.com/YosysHQ/symfpu
+ 	branch = floatWithStatusFlags
++[submodule "frontends/ghdl/lib"]
++	path = frontends/ghdl/lib
++	url = https://github.com/ghdl/ghdl-yosys-plugin
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index b0e4b6cd1..7793475cd 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -66,6 +66,8 @@ option(YOSYS_WITH_PYTHON "Enable Python integration" OFF)
+ option(YOSYS_USE_BUNDLED_LIBS "Use bundled third-party libraries" OFF)
+ 
+ set(YOSYS_VERIFIC_DIR "" CACHE FILEPATH "Path to the Verific source code (empty to disable)")
++set(YOSYS_GHDL_DIR "" CACHE PATH
++	"Path to a GHDL installation with libghdl.a, for a built-in ghdl command (empty to disable)")
+ set(YOSYS_VERIFIC_COMPONENTS "" CACHE STRING
+ 	"List of Verific components to link (empty for autodetect)")
+ set(YOSYS_VERIFIC_FEATURES "" CACHE STRING
+@@ -322,6 +324,7 @@ condition(YOSYS_ENABLE_TCL tcl_FOUND AND libtommath_FOUND AND NOT YOSYS_WITHOUT_
+ condition(YOSYS_ENABLE_PYTHON Python3Devel_FOUND AND PyosysEnv_FOUND AND YOSYS_WITH_PYTHON)
+ condition(YOSYS_ENABLE_VERIFIC YOSYS_VERIFIC_DIR AND zlib_FOUND)
+ condition(YOSYS_ENABLE_SLANG NOT YOSYS_WITHOUT_SLANG)
++condition(YOSYS_ENABLE_GHDL YOSYS_GHDL_DIR)
+ 
+ # Describe dependencies and features
+ # CMake 4.0 would let us use proper conditions, but that's too new for now.
+@@ -338,6 +341,7 @@ add_feature_info(with_editline YOSYS_ENABLE_EDITLINE "Using editline for prompt
+ add_feature_info(with_tcl YOSYS_ENABLE_TCL "Tcl scripting and SDC parsing")
+ add_feature_info(with_python YOSYS_ENABLE_PYTHON "Python scripting and embedding")
+ add_feature_info(with_verific YOSYS_ENABLE_VERIFIC "Verific frontend integration")
++add_feature_info(with_ghdl YOSYS_ENABLE_GHDL "GHDL VHDL frontend (ghdl command)")
+ message(STATUS "")
+ feature_summary(WHAT PACKAGES_FOUND
+ 	DEFAULT_DESCRIPTION)
+diff --git a/frontends/CMakeLists.txt b/frontends/CMakeLists.txt
+index 8abe1a112..254a28a36 100644
+--- a/frontends/CMakeLists.txt
++++ b/frontends/CMakeLists.txt
+@@ -1,6 +1,9 @@
+ add_subdirectory(aiger)
+ add_subdirectory(ast)
+ add_subdirectory(blif)
++if (YOSYS_ENABLE_GHDL)
++	add_subdirectory(ghdl)
++endif()
+ add_subdirectory(json)
+ add_subdirectory(liberty)
+ add_subdirectory(rpc)
+diff --git a/frontends/ghdl/CMakeLists.txt b/frontends/ghdl/CMakeLists.txt
+new file mode 100644
+index 000000000..854761c84
+--- /dev/null
++++ b/frontends/ghdl/CMakeLists.txt
+@@ -0,0 +1,59 @@
++# GHDL frontend: the ghdl-yosys-plugin sources (submodule in lib/) built into
++# Yosys and linked with libghdl.a from the GHDL installation in
++# YOSYS_GHDL_DIR, so that `ghdl` works without `yosys -m ghdl` (also where
++# Yosys cannot load plugins, as on WASI).
++
++set(ghdl_libdir ${YOSYS_GHDL_DIR}/lib)
++foreach (file ${ghdl_libdir}/libghdl.a ${ghdl_libdir}/libghdl.link
++              ${YOSYS_GHDL_DIR}/include/ghdl/synth.h)
++	if (NOT EXISTS ${file})
++		message(FATAL_ERROR "YOSYS_GHDL_DIR: ${file} not found")
++	endif()
++endforeach()
++if (NOT EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/lib/src/ghdl.cc)
++	message(FATAL_ERROR "frontends/ghdl/lib is empty, run: git submodule update --init frontends/ghdl/lib")
++endif()
++
++# libghdl.link lists, one per line, what must follow libghdl.a on the link
++# command line: the Ada runtime (libgnat.a), and for some targets linker
++# options.
++file(STRINGS ${ghdl_libdir}/libghdl.link ghdl_link_items)
++set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${ghdl_libdir}/libghdl.link)
++
++add_library(ghdl::libghdl STATIC IMPORTED)
++set_target_properties(ghdl::libghdl PROPERTIES
++	IMPORTED_LOCATION ${ghdl_libdir}/libghdl.a
++	INTERFACE_INCLUDE_DIRECTORIES ${YOSYS_GHDL_DIR}/include
++	INTERFACE_LINK_LIBRARIES "${ghdl_link_items}"
++)
++
++set(ghdl_definitions YOSYS_ENABLE_GHDL)
++execute_process(
++	COMMAND git rev-parse --short HEAD
++	WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/lib
++	OUTPUT_VARIABLE ghdl_plugin_hash
++	OUTPUT_STRIP_TRAILING_WHITESPACE
++	RESULT_VARIABLE ghdl_git_status
++	ERROR_QUIET
++)
++if (ghdl_git_status EQUAL 0)
++	list(APPEND ghdl_definitions GHDL_VER_HASH="${ghdl_plugin_hash}")
++endif()
++
++yosys_pass(ghdl
++	lib/src/ghdl.cc
++	lib/src/ghdl_rename.cc
++	lib/src/vhdl_backend.cc
++	lib/src/vhdl_backend.h
++	DEFINITIONS
++		${ghdl_definitions}
++	LIBRARIES
++		ghdl::libghdl
++	PROVIDES
++		vhdl_rename
++		write_vhdl
++	REQUIRES
++		bmuxmap
++		demuxmap
++		clean_zerowidth
++)
+diff --git a/frontends/ghdl/lib b/frontends/ghdl/lib
+new file mode 160000
+index 000000000..c21051d6e
+--- /dev/null
++++ b/frontends/ghdl/lib
+@@ -0,0 +1 @@
++Subproject commit c21051d6e5a18b70d0ef7ce398758d7fbec5068e

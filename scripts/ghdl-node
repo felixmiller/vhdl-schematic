@@ -1,0 +1,12 @@
+#!/bin/bash
+# ghdl-node: the wasm GHDL under node, for use as GHDL=... in testsuite/testenv.sh
+# (--interp is the default in the wasm build).
+# GHDL_RUN_TIMEOUT (seconds, optional) limits each run command.
+# GHDL_RUN_LOG (file, optional) records the directory of each run command.
+t=()
+case "$1" in
+  -r|--elab-run)
+    [ -n "$GHDL_RUN_LOG" ] && echo "$PWD" >> "$GHDL_RUN_LOG"
+    [ -n "$GHDL_RUN_TIMEOUT" ] && t=(timeout "$GHDL_RUN_TIMEOUT") ;;
+esac
+exec "${t[@]}" node "${GHDL_WASM_JS:-/work/build/wasm/ghdl.js}" "$@"

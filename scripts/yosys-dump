@@ -1,0 +1,8 @@
+#!/bin/bash
+# Yosys wrapper for comparing builds: runs YOSYS_REAL with the given
+# arguments and then writes the final design to RTLIL_DUMP_DIR as
+# <test dir>.<n>.il (n counts the calls made from that directory).
+d=$(basename "$(dirname "$PWD")")_$(basename "$PWD")
+mkdir -p "$RTLIL_DUMP_DIR"
+n=$(ls "$RTLIL_DUMP_DIR" | grep -c "^$d\.")
+exec $YOSYS_REAL "$@" -p "write_rtlil $RTLIL_DUMP_DIR/$d.$n.il"

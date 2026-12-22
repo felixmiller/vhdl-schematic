@@ -1,0 +1,48 @@
+"""Assemble vhdl-schematic.html from the page template, the page script and
+the gzip files made by build.sh.
+
+Usage: assemble.py PAGE.html PAGE.js BUILD_DIR OUT.html
+Each embedded file becomes <script type="application/octet-stream" id=...>
+with base64 text (never parsed as script, safe inside HTML).
+"""
+import base64
+import sys
+
+page_html, page_js, build, out = sys.argv[1:5]
+
+EMBED = [
+    ("worker-b64", "worker.js.gz"),
+    ("elk-b64", "elk.js.gz"),
+    ("netlistsvg-b64", "netlistsvg.js.gz"),
+    ("data-tar-b64", "data.tar.gz"),
+    ("sources-b64", "sources.tar.gz"),
+    ("yosys-wasm-b64", "yosys.wasm.gz"),
+]
+
+
+def b64(path):
+    with open(path, "rb") as f:
+        text = base64.b64encode(f.read()).decode("ascii")
+    # Lines of 76 characters keep the file editable in ordinary editors.
+    return "\n".join(text[i:i + 76] for i in range(0, len(text), 76))
+
+
+with open(page_html, encoding="utf-8") as f:
+    html = f.read()
+with open(page_js, encoding="utf-8") as f:
+    js = f.read()
+for bad in ("</script", "<!--", "<script"):
+    if bad in js.lower():
+        sys.exit(f"page.js contains {bad!r}, which would break the inline script")
+
+embedded = "\n".join(
+    f'<script type="application/octet-stream" id="{eid}">\n{b64(f"{build}/{name}")}\n</script>'
+    for eid, name in EMBED
+)
+for marker in ("<!--EMBEDDED-->", "<!--PAGEJS-->"):
+    if html.count(marker) != 1:
+        sys.exit(f"page.html must contain {marker} once")
+html = html.replace("<!--EMBEDDED-->", embedded)
+html = html.replace("<!--PAGEJS-->", f"<script>\n{js}</script>")
+with open(out, "w", encoding="utf-8") as f:
+    f.write(html)

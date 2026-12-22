@@ -1,0 +1,24 @@
+# Build outputs, downloads and logs (large, reproducible)
+/build/
+/ext/
+/logs/
+node_modules/
+
+# Local outputs of the checks
+/toolchain-check/alire/
+/toolchain-check/bin/
+/toolchain-check/config/
+/toolchain-check/obj/
+/toolchain-check/run/
+/toolchain-check/logs/
+/mixed-check/bin/
+/mixed-check/obj/
+/mixed-check/run/
+/mixed-check/logs/
+/libghdl-check/out-*/
+/demo/site/
+/schematic/dist/
+
+# Local only
+/.vscode/
+/ghdl-yosys-plugin/

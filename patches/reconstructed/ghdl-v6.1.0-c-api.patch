@@ -1,0 +1,780 @@
+diff --git a/src/synth/include/synth.h b/src/synth/include/synth.h
+index cdcd78d1e..f3d9afb8a 100644
+--- a/src/synth/include/synth.h
++++ b/src/synth/include/synth.h
+@@ -22,9 +22,14 @@ namespace GhdlSynth {
+     unsigned int zx;
+   };
+ 
++  //  All calls go to the convention C wrappers of package Libghdl_Synth_C
++  //  (ghdl_c__*): calling the Ada subprograms directly only works where
++  //  the Ada and C calling conventions happen to agree (not on wasm32).
++  //  The old names used by C++ code remain as inline functions.
++
+   //  Use struct wrappers for type safety.
+   //  Convention: W for wrapped, D for direct, B for boolean, V for void
+-#define GHDLSYNTH_ADA_PREFIX(N) netlists__##N
++#define GHDLSYNTH_ADA_PREFIX(N) ghdl_c__##N
+ #define GHDLSYNTH_ADA_WRAPPER_WW(NAME, RESTYPE, ARGTYPE) \
+   extern "C" unsigned int GHDLSYNTH_ADA_PREFIX(NAME) (unsigned int); \
+   inline RESTYPE NAME(ARGTYPE arg) { \
+@@ -41,12 +46,6 @@ namespace GhdlSynth {
+     return res; \
+   }
+ 
+-#define GHDLSYNTH_ADA_WRAPPER_VWDD(NAME, ARGTYPE1, ARGTYPE2, ARGTYPE3)	\
+-  extern "C" void GHDLSYNTH_ADA_PREFIX(NAME) (unsigned int, ARGTYPE2, ARGTYPE3);	\
+-  inline void NAME(ARGTYPE1 arg1, ARGTYPE2 arg2, ARGTYPE3 arg3) {	\
+-    GHDLSYNTH_ADA_PREFIX(NAME) (arg1.id, arg2, arg3);			\
+-  }
+-
+ #define GHDLSYNTH_ADA_WRAPPER_WWD(NAME, RESTYPE, ARGTYPE1, ARGTYPE2)	\
+   extern "C" unsigned int GHDLSYNTH_ADA_PREFIX(NAME) (unsigned int, ARGTYPE2);\
+   inline RESTYPE NAME(ARGTYPE1 arg1, ARGTYPE2 arg2) {	\
+@@ -80,15 +79,21 @@ namespace GhdlSynth {
+   }
+ 
+   struct Name_Id { unsigned int id; };
+-  extern "C" const char *name_table__get_address (unsigned int);
++  extern "C" const char *ghdl_c__get_address (unsigned int);
++  inline const char *name_table__get_address (unsigned int id) {
++    return ghdl_c__get_address (id);
++  }
+   inline const char *get_cstr(Name_Id n) {
+-    return name_table__get_address (n.id);
++    return ghdl_c__get_address (n.id);
+   }
+ 
+-  extern "C" unsigned name_table__get_identifier_with_len(const char *s, unsigned l);
++  extern "C" unsigned ghdl_c__get_identifier_with_len(const char *s, unsigned l);
++  inline unsigned name_table__get_identifier_with_len(const char *s, unsigned l) {
++    return ghdl_c__get_identifier_with_len(s, l);
++  }
+   inline Name_Id get_identifier(const char *s) {
+     Name_Id n;
+-    n.id = name_table__get_identifier_with_len(s, strlen(s));
++    n.id = ghdl_c__get_identifier_with_len(s, strlen(s));
+     return n;
+   }
+ 
+@@ -144,8 +149,21 @@ namespace GhdlSynth {
+   GHDLSYNTH_ADA_WRAPPER_DWD(get_param_uns32, unsigned int, Instance, Param_Idx);
+   GHDLSYNTH_ADA_WRAPPER_WWD(get_param_pval, Pval, Instance, Param_Idx);
+   GHDLSYNTH_ADA_WRAPPER_DW(get_pval_length, unsigned int, Pval);
+-  GHDLSYNTH_ADA_WRAPPER_DWD(read_pval, struct logic_32, Pval, unsigned int);
+-  GHDLSYNTH_ADA_WRAPPER_VWDD(write_pval, Pval, unsigned int, struct logic_32);
++  //  struct logic_32 is passed as two scalars: C and Ada may pass records
++  //  differently.
++  extern "C" unsigned int ghdl_c__read_pval_val (unsigned int, unsigned int);
++  extern "C" unsigned int ghdl_c__read_pval_zx (unsigned int, unsigned int);
++  inline struct logic_32 read_pval(Pval p, unsigned int off) {
++    struct logic_32 res;
++    res.va = ghdl_c__read_pval_val (p.id, off);
++    res.zx = ghdl_c__read_pval_zx (p.id, off);
++    return res;
++  }
++  extern "C" void ghdl_c__write_pval (unsigned int, unsigned int,
++				      unsigned int, unsigned int);
++  inline void write_pval(Pval p, unsigned int off, struct logic_32 v) {
++    ghdl_c__write_pval (p.id, off, v.va, v.zx);
++  }
+   GHDLSYNTH_ADA_WRAPPER_WD(create_pval4, Pval, unsigned int);
+   GHDLSYNTH_ADA_WRAPPER_WD(create_pval2, Pval, unsigned int);
+ 
+@@ -170,7 +188,7 @@ namespace GhdlSynth {
+ 
+   //  Utils
+ #undef GHDLSYNTH_ADA_PREFIX
+-#define GHDLSYNTH_ADA_PREFIX(N) netlists__utils__##N
++#define GHDLSYNTH_ADA_PREFIX(N) ghdl_c__utils__##N
+   GHDLSYNTH_ADA_WRAPPER_DW(get_id, Module_Id, Instance);
+   GHDLSYNTH_ADA_WRAPPER_WWD(get_input_name, Sname, Module, Port_Idx);
+   GHDLSYNTH_ADA_WRAPPER_WWD(get_output_name, Sname, Module, Port_Idx);
+@@ -184,34 +202,54 @@ namespace GhdlSynth {
+   GHDLSYNTH_ADA_WRAPPER_WWD(get_input_net, Net, Instance, Port_Idx);
+ 
+ 
+-  extern "C" unsigned int ghdlsynth__ghdl_synth(int init,
+-                                                int argc, const char **argv);
++  extern "C" unsigned int ghdl_c__ghdl_synth(int init,
++					     int argc, const char **argv);
++  inline unsigned int ghdlsynth__ghdl_synth(int init,
++					    int argc, const char **argv) {
++    return ghdl_c__ghdl_synth(init, argc, argv);
++  }
+   inline Module ghdl_synth(int init, int argc, const char **argv) {
+     Module res;
+-    res.id = ghdlsynth__ghdl_synth(init, argc, argv);
++    res.id = ghdl_c__ghdl_synth(init, argc, argv);
+     return res;
+   }
+ 
+   //  Handle options and import files from ARGC/ARGV.
+   //  Call CB (with ARG) for each entity found in the given files.
+-  extern "C" int libghdl_synth__ghdl_synth_read(int init,
+-						int argc, const char **argv,
+-						void (*cb)(unsigned int raw_id,
+-							   unsigned int node,
+-							   void *arg),
+-						void *arg);
++  typedef void (*ghdl_synth_read_cb)(unsigned int raw_id,
++				     unsigned int node,
++				     void *arg);
++  extern "C" int ghdl_c__ghdl_synth_read(int init,
++					 int argc, const char **argv,
++					 ghdl_synth_read_cb cb,
++					 void *arg);
++  inline int libghdl_synth__ghdl_synth_read(int init,
++					    int argc, const char **argv,
++					    ghdl_synth_read_cb cb,
++					    void *arg) {
++    return ghdl_c__ghdl_synth_read(init, argc, argv, cb, arg);
++  }
+ 
+   //  Disp ghdl version.
+-  extern "C" void ghdlmain__disp_ghdl_version (void);
++  extern "C" void ghdl_c__disp_ghdl_version (void);
++  inline void ghdlmain__disp_ghdl_version (void) {
++    ghdl_c__disp_ghdl_version ();
++  }
+ 
+   //  Disp ghdl configuration.
+-  extern "C" void ghdlcomp__disp_config (void);
++  extern "C" void ghdl_c__disp_config (void);
++  inline void ghdlcomp__disp_config (void) {
++    ghdl_c__disp_config ();
++  }
+ 
+   // Initialize the whole library.
+   extern "C" void libghdl_init (void);
+ 
+   // More initialization for synthesis.
+-  extern "C" void ghdlsynth__init_for_ghdl_synth (void);
++  extern "C" void ghdl_c__init_for_ghdl_synth (void);
++  inline void ghdlsynth__init_for_ghdl_synth (void) {
++    ghdl_c__init_for_ghdl_synth ();
++  }
+ 
+   struct Pval_Cstring_tuple {
+     const char *str;
+@@ -221,22 +259,32 @@ namespace GhdlSynth {
+   struct synth_instance_type {};
+   typedef synth_instance_type *synth_instance_acc;
+ 
+-  extern "C" synth_instance_type *libghdl_synth__ghdl_synth_with_params(
++  extern "C" synth_instance_type *ghdl_c__ghdl_synth_with_params(
+     unsigned node, struct Pval_Cstring_tuple *params, unsigned nparams);
++  inline synth_instance_type *libghdl_synth__ghdl_synth_with_params(
++    unsigned node, struct Pval_Cstring_tuple *params, unsigned nparams) {
++    return ghdl_c__ghdl_synth_with_params(node, params, nparams);
++  }
+ 
+-  extern "C" unsigned synth__vhdl_context__get_instance_module(synth_instance_type *inst);
++  extern "C" unsigned ghdl_c__get_instance_module(synth_instance_type *inst);
++  inline unsigned synth__vhdl_context__get_instance_module(synth_instance_type *inst) {
++    return ghdl_c__get_instance_module(inst);
++  }
+ 
+   inline Module get_instance_module(synth_instance_type *inst) {
+     Module res;
+-    res.id = synth__vhdl_context__get_instance_module(inst);
++    res.id = ghdl_c__get_instance_module(inst);
+     return res;
+   }
+ 
+-  extern "C" unsigned synth__vhdl_context__get_top_module(synth_instance_type *inst);
++  extern "C" unsigned ghdl_c__get_top_module(synth_instance_type *inst);
++  inline unsigned synth__vhdl_context__get_top_module(synth_instance_type *inst) {
++    return ghdl_c__get_top_module(inst);
++  }
+ 
+   inline Module get_top_module(synth_instance_type *inst) {
+     Module res;
+-    res.id = synth__vhdl_context__get_top_module(inst);
++    res.id = ghdl_c__get_top_module(inst);
+     return res;
+   }
+ };
+diff --git a/src/vhdl/libghdl/libghdl.ads b/src/vhdl/libghdl/libghdl.ads
+index 1f19a88f7..004ddaab0 100644
+--- a/src/vhdl/libghdl/libghdl.ads
++++ b/src/vhdl/libghdl/libghdl.ads
+@@ -18,6 +18,8 @@ with Types; use Types;
+ with Vhdl.Nodes; use Vhdl.Nodes;
+ with Libghdl_Synth;
+ pragma Unreferenced (Libghdl_Synth);
++with Libghdl_Synth_C;
++pragma Unreferenced (Libghdl_Synth_C);
+ 
+ package Libghdl is
+    --  Perform early initializations, and set hooks.
+diff --git a/src/vhdl/libghdl/libghdl_synth_c.adb b/src/vhdl/libghdl/libghdl_synth_c.adb
+new file mode 100644
+index 000000000..b92745756
+--- /dev/null
++++ b/src/vhdl/libghdl/libghdl_synth_c.adb
+@@ -0,0 +1,359 @@
++--  C interface for the synthesizer library, used by synth.h.
++--
++--  This program is free software: you can redistribute it and/or modify
++--  it under the terms of the GNU General Public License as published by
++--  the Free Software Foundation, either version 2 of the License, or
++--  (at your option) any later version.
++--
++--  This program is distributed in the hope that it will be useful,
++--  but WITHOUT ANY WARRANTY; without even the implied warranty of
++--  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
++--  GNU General Public License for more details.
++--
++--  You should have received a copy of the GNU General Public License
++--  along with this program.  If not, see <gnu.org/licenses>.
++
++with Netlists.Utils;
++with Name_Table;
++with Ghdlmain;
++with Ghdlcomp;
++with Synth.Vhdl_Context;
++
++package body Libghdl_Synth_C is
++   function Get_Sname_Kind (Name : Sname) return Uns32 is
++   begin
++      return Uns32 (Sname_Kind'Pos (Netlists.Get_Sname_Kind (Name)));
++   end Get_Sname_Kind;
++
++   function Get_Sname_Prefix (Name : Sname) return Sname is
++   begin
++      return Netlists.Get_Sname_Prefix (Name);
++   end Get_Sname_Prefix;
++
++   function Get_Sname_Suffix (Name : Sname) return Name_Id is
++   begin
++      return Netlists.Get_Sname_Suffix (Name);
++   end Get_Sname_Suffix;
++
++   function Get_Sname_Version (Name : Sname) return Uns32 is
++   begin
++      return Netlists.Get_Sname_Version (Name);
++   end Get_Sname_Version;
++
++   function Get_Sname_Index (Name : Sname) return Int32 is
++   begin
++      return Netlists.Get_Sname_Index (Name);
++   end Get_Sname_Index;
++
++   function Get_Module_Name (M : Module) return Sname is
++   begin
++      return Netlists.Get_Module_Name (M);
++   end Get_Module_Name;
++
++   function Get_First_Sub_Module (M : Module) return Module is
++   begin
++      return Netlists.Get_First_Sub_Module (M);
++   end Get_First_Sub_Module;
++
++   function Get_Next_Sub_Module (M : Module) return Module is
++   begin
++      return Netlists.Get_Next_Sub_Module (M);
++   end Get_Next_Sub_Module;
++
++   function Get_Id (M : Module) return Module_Id is
++   begin
++      return Netlists.Get_Id (M);
++   end Get_Id;
++
++   function Get_Nbr_Outputs (M : Module) return Port_Nbr is
++   begin
++      return Netlists.Get_Nbr_Outputs (M);
++   end Get_Nbr_Outputs;
++
++   function Get_Nbr_Inputs (M : Module) return Port_Nbr is
++   begin
++      return Netlists.Get_Nbr_Inputs (M);
++   end Get_Nbr_Inputs;
++
++   function Get_Nbr_Params (M : Module) return Param_Nbr is
++   begin
++      return Netlists.Get_Nbr_Params (M);
++   end Get_Nbr_Params;
++
++   function Get_Width (N : Net) return Width is
++   begin
++      return Netlists.Get_Width (N);
++   end Get_Width;
++
++   function Get_Output_Idx (N : Net) return Port_Idx is
++   begin
++      return Netlists.Get_Output_Idx (N);
++   end Get_Output_Idx;
++
++   function Get_Self_Instance (M : Module) return Instance is
++   begin
++      return Netlists.Get_Self_Instance (M);
++   end Get_Self_Instance;
++
++   function Get_First_Instance (M : Module) return Instance is
++   begin
++      return Netlists.Get_First_Instance (M);
++   end Get_First_Instance;
++
++   function Get_Next_Instance (Inst : Instance) return Instance is
++   begin
++      return Netlists.Get_Next_Instance (Inst);
++   end Get_Next_Instance;
++
++   function Get_Instance_Name (Inst : Instance) return Sname is
++   begin
++      return Netlists.Get_Instance_Name (Inst);
++   end Get_Instance_Name;
++
++   function Get_Module (Inst : Instance) return Module is
++   begin
++      return Netlists.Get_Module (Inst);
++   end Get_Module;
++
++   function Get_Net_Parent (N : Net) return Instance is
++   begin
++      return Netlists.Get_Net_Parent (N);
++   end Get_Net_Parent;
++
++   function Get_Param_Uns32
++     (Inst : Instance;
++      Param : Param_Idx)
++     return Uns32 is
++   begin
++      return Netlists.Get_Param_Uns32 (Inst, Param);
++   end Get_Param_Uns32;
++
++   function Get_Param_Pval (Inst : Instance; Param : Param_Idx) return Pval is
++   begin
++      return Netlists.Get_Param_Pval (Inst, Param);
++   end Get_Param_Pval;
++
++   function Get_Pval_Length (P : Pval) return Uns32 is
++   begin
++      return Netlists.Get_Pval_Length (P);
++   end Get_Pval_Length;
++
++   function Read_Pval_Val (P : Pval; Off : Uns32) return Uns32 is
++   begin
++      return Netlists.Read_Pval (P, Off).Val;
++   end Read_Pval_Val;
++
++   function Read_Pval_Zx (P : Pval; Off : Uns32) return Uns32 is
++   begin
++      return Netlists.Read_Pval (P, Off).Zx;
++   end Read_Pval_Zx;
++
++   procedure Write_Pval (P : Pval; Off : Uns32; Val : Uns32; Zx : Uns32) is
++   begin
++      Netlists.Write_Pval (P, Off, (Val => Val, Zx => Zx));
++   end Write_Pval;
++
++   function Create_Pval4 (Len : Uns32) return Pval is
++   begin
++      return Netlists.Create_Pval4 (Len);
++   end Create_Pval4;
++
++   function Create_Pval2 (Len : Uns32) return Pval is
++   begin
++      return Netlists.Create_Pval2 (Len);
++   end Create_Pval2;
++
++   function Get_Input (Inst : Instance; Idx : Port_Idx) return Input is
++   begin
++      return Netlists.Get_Input (Inst, Idx);
++   end Get_Input;
++
++   function Get_Output (Inst : Instance; Idx : Port_Idx) return Net is
++   begin
++      return Netlists.Get_Output (Inst, Idx);
++   end Get_Output;
++
++   function Get_Driver (I : Input) return Net is
++   begin
++      return Netlists.Get_Driver (I);
++   end Get_Driver;
++
++   function Get_Input_Parent (I : Input) return Instance is
++   begin
++      return Netlists.Get_Input_Parent (I);
++   end Get_Input_Parent;
++
++   function Get_Input_Idx (I : Input) return Port_Idx is
++   begin
++      return Netlists.Get_Input_Idx (I);
++   end Get_Input_Idx;
++
++   function Get_First_Sink (N : Net) return Input is
++   begin
++      return Netlists.Get_First_Sink (N);
++   end Get_First_Sink;
++
++   function Get_Next_Sink (I : Input) return Input is
++   begin
++      return Netlists.Get_Next_Sink (I);
++   end Get_Next_Sink;
++
++   function Get_Instance_First_Attribute (Inst : Instance) return Attribute is
++   begin
++      return Netlists.Get_Instance_First_Attribute (Inst);
++   end Get_Instance_First_Attribute;
++
++   function Get_Input_Port_First_Attribute
++     (M : Module;
++      Port : Port_Idx)
++     return Attribute is
++   begin
++      return Netlists.Get_Input_Port_First_Attribute (M, Port);
++   end Get_Input_Port_First_Attribute;
++
++   function Get_Output_Port_First_Attribute
++     (M : Module;
++      Port : Port_Idx)
++     return Attribute is
++   begin
++      return Netlists.Get_Output_Port_First_Attribute (M, Port);
++   end Get_Output_Port_First_Attribute;
++
++   function Get_Attribute_Name (Attr : Attribute) return Name_Id is
++   begin
++      return Netlists.Get_Attribute_Name (Attr);
++   end Get_Attribute_Name;
++
++   function Get_Attribute_Type (Attr : Attribute) return Uns32 is
++   begin
++      return Uns32 (Param_Type'Pos (Netlists.Get_Attribute_Type (Attr)));
++   end Get_Attribute_Type;
++
++   function Get_Attribute_Pval (Attr : Attribute) return Pval is
++   begin
++      return Netlists.Get_Attribute_Pval (Attr);
++   end Get_Attribute_Pval;
++
++   function Get_Attribute_Next (Attr : Attribute) return Attribute is
++   begin
++      return Netlists.Get_Attribute_Next (Attr);
++   end Get_Attribute_Next;
++
++   function Utils_Get_Id (Inst : Instance) return Module_Id is
++   begin
++      return Netlists.Utils.Get_Id (Inst);
++   end Utils_Get_Id;
++
++   function Utils_Get_Input_Name (M : Module; I : Port_Idx) return Sname is
++   begin
++      return Netlists.Utils.Get_Input_Name (M, I);
++   end Utils_Get_Input_Name;
++
++   function Utils_Get_Output_Name (M : Module; I : Port_Idx) return Sname is
++   begin
++      return Netlists.Utils.Get_Output_Name (M, I);
++   end Utils_Get_Output_Name;
++
++   function Utils_Get_Input_Width (M : Module; I : Port_Idx) return Width is
++   begin
++      return Netlists.Utils.Get_Input_Width (M, I);
++   end Utils_Get_Input_Width;
++
++   function Utils_Get_Output_Width (M : Module; I : Port_Idx) return Width is
++   begin
++      return Netlists.Utils.Get_Output_Width (M, I);
++   end Utils_Get_Output_Width;
++
++   function Utils_Get_Inout_Flag (M : Module; I : Port_Idx) return Uns32 is
++   begin
++      return Boolean'Pos (Netlists.Utils.Get_Inout_Flag (M, I));
++   end Utils_Get_Inout_Flag;
++
++   function Utils_Get_Param_Name (M : Module; I : Param_Idx) return Sname is
++   begin
++      return Netlists.Utils.Get_Param_Name (M, I);
++   end Utils_Get_Param_Name;
++
++   function Utils_Get_Param_Type (M : Module; I : Param_Idx) return Uns32 is
++   begin
++      return Uns32 (Param_Type'Pos (Netlists.Utils.Get_Param_Type (M, I)));
++   end Utils_Get_Param_Type;
++
++   function Utils_Has_One_Connection (N : Net) return Uns32 is
++   begin
++      return Boolean'Pos (Netlists.Utils.Has_One_Connection (N));
++   end Utils_Has_One_Connection;
++
++   function Utils_Get_Input_Net (Inst : Instance; Idx : Port_Idx) return Net is
++   begin
++      return Netlists.Utils.Get_Input_Net (Inst, Idx);
++   end Utils_Get_Input_Net;
++
++   function Get_Address (Id : Name_Id) return System.Address is
++   begin
++      return Name_Table.Get_Address (Id);
++   end Get_Address;
++
++   function Get_Identifier_With_Len
++     (Str : Thin_String_Ptr;
++      Len : Natural)
++     return Name_Id is
++   begin
++      return Name_Table.Get_Identifier_With_Len (Str, Len);
++   end Get_Identifier_With_Len;
++
++   procedure Disp_Ghdl_Version is
++   begin
++      Ghdlmain.Disp_Ghdl_Version;
++   end Disp_Ghdl_Version;
++
++   procedure Disp_Config is
++   begin
++      Ghdlcomp.Disp_Config;
++   end Disp_Config;
++
++   procedure Init_For_Ghdl_Synth is
++   begin
++      Libghdl_Synth.Init_For_Ghdl_Synth;
++   end Init_For_Ghdl_Synth;
++
++   function Ghdl_Synth
++     (Init : Natural;
++      Argc : Natural;
++      Argv : C_String_Array_Acc)
++     return Module is
++   begin
++      return Libghdl_Synth.Ghdl_Synth (Init, Argc, Argv);
++   end Ghdl_Synth;
++
++   function Ghdl_Synth_Read
++     (Init : Natural;
++      Argc : Natural;
++      Argv : C_String_Array_Acc;
++      Cb : Ghdl_Synth_Read_Cb;
++      Cb_Arg : Pointer_Generic)
++     return Integer is
++   begin
++      return Libghdl_Synth.Ghdl_Synth_Read (Init, Argc, Argv, Cb, Cb_Arg);
++   end Ghdl_Synth_Read;
++
++   function Ghdl_Synth_With_Params
++     (Entity_Decl : Node;
++      Params : Pval_Cstring_Array_Acc;
++      Nparams : Natural)
++     return Synth_Instance_Acc is
++   begin
++      return Libghdl_Synth.Ghdl_Synth_With_Params
++        (Entity_Decl, Params, Nparams);
++   end Ghdl_Synth_With_Params;
++
++   function Get_Instance_Module (Inst : Synth_Instance_Acc) return Module is
++   begin
++      return Synth.Vhdl_Context.Get_Instance_Module (Inst);
++   end Get_Instance_Module;
++
++   function Get_Top_Module (Inst : Synth_Instance_Acc) return Module is
++   begin
++      return Synth.Vhdl_Context.Get_Top_Module (Inst);
++   end Get_Top_Module;
++end Libghdl_Synth_C;
+diff --git a/src/vhdl/libghdl/libghdl_synth_c.ads b/src/vhdl/libghdl/libghdl_synth_c.ads
+new file mode 100644
+index 000000000..7fb82bee1
+--- /dev/null
++++ b/src/vhdl/libghdl/libghdl_synth_c.ads
+@@ -0,0 +1,199 @@
++--  C interface for the synthesizer library, used by synth.h.
++--
++--  This program is free software: you can redistribute it and/or modify
++--  it under the terms of the GNU General Public License as published by
++--  the Free Software Foundation, either version 2 of the License, or
++--  (at your option) any later version.
++--
++--  This program is distributed in the hope that it will be useful,
++--  but WITHOUT ANY WARRANTY; without even the implied warranty of
++--  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
++--  GNU General Public License for more details.
++--
++--  You should have received a copy of the GNU General Public License
++--  along with this program.  If not, see <gnu.org/licenses>.
++
++with System;
++
++with Types; use Types;
++with Netlists; use Netlists;
++with Vhdl.Nodes; use Vhdl.Nodes;
++with Elab.Vhdl_Context; use Elab.Vhdl_Context;
++with Libghdl_Synth; use Libghdl_Synth;
++
++--  Convention C wrappers for the subprograms called by synth.h, the C++
++--  interface of the synthesizer (used by ghdl-yosys-plugin).
++--
++--  synth.h used to call the Ada subprograms directly through their
++--  external names (netlists__get_id, ...).  Those have convention Ada,
++--  which only happens to match the C calling convention on some targets:
++--  on wasm32, GNAT-LLVM adds a hidden parameter to every convention Ada
++--  subprogram, and a call from C++ then traps.
++--
++--  The wrappers keep scalar profiles: enumerations and Boolean are
++--  returned as Uns32, and Logic_32 (a record) is passed as two Uns32.
++
++package Libghdl_Synth_C is
++   function Get_Sname_Kind (Name : Sname) return Uns32;
++   pragma Export (C, Get_Sname_Kind, "ghdl_c__get_sname_kind");
++   function Get_Sname_Prefix (Name : Sname) return Sname;
++   pragma Export (C, Get_Sname_Prefix, "ghdl_c__get_sname_prefix");
++   function Get_Sname_Suffix (Name : Sname) return Name_Id;
++   pragma Export (C, Get_Sname_Suffix, "ghdl_c__get_sname_suffix");
++   function Get_Sname_Version (Name : Sname) return Uns32;
++   pragma Export (C, Get_Sname_Version, "ghdl_c__get_sname_version");
++   function Get_Sname_Index (Name : Sname) return Int32;
++   pragma Export (C, Get_Sname_Index, "ghdl_c__get_sname_index");
++   function Get_Module_Name (M : Module) return Sname;
++   pragma Export (C, Get_Module_Name, "ghdl_c__get_module_name");
++   function Get_First_Sub_Module (M : Module) return Module;
++   pragma Export (C, Get_First_Sub_Module, "ghdl_c__get_first_sub_module");
++   function Get_Next_Sub_Module (M : Module) return Module;
++   pragma Export (C, Get_Next_Sub_Module, "ghdl_c__get_next_sub_module");
++   function Get_Id (M : Module) return Module_Id;
++   pragma Export (C, Get_Id, "ghdl_c__get_id");
++   function Get_Nbr_Outputs (M : Module) return Port_Nbr;
++   pragma Export (C, Get_Nbr_Outputs, "ghdl_c__get_nbr_outputs");
++   function Get_Nbr_Inputs (M : Module) return Port_Nbr;
++   pragma Export (C, Get_Nbr_Inputs, "ghdl_c__get_nbr_inputs");
++   function Get_Nbr_Params (M : Module) return Param_Nbr;
++   pragma Export (C, Get_Nbr_Params, "ghdl_c__get_nbr_params");
++   function Get_Width (N : Net) return Width;
++   pragma Export (C, Get_Width, "ghdl_c__get_width");
++   function Get_Output_Idx (N : Net) return Port_Idx;
++   pragma Export (C, Get_Output_Idx, "ghdl_c__get_output_idx");
++   function Get_Self_Instance (M : Module) return Instance;
++   pragma Export (C, Get_Self_Instance, "ghdl_c__get_self_instance");
++   function Get_First_Instance (M : Module) return Instance;
++   pragma Export (C, Get_First_Instance, "ghdl_c__get_first_instance");
++   function Get_Next_Instance (Inst : Instance) return Instance;
++   pragma Export (C, Get_Next_Instance, "ghdl_c__get_next_instance");
++   function Get_Instance_Name (Inst : Instance) return Sname;
++   pragma Export (C, Get_Instance_Name, "ghdl_c__get_instance_name");
++   function Get_Module (Inst : Instance) return Module;
++   pragma Export (C, Get_Module, "ghdl_c__get_module");
++   function Get_Net_Parent (N : Net) return Instance;
++   pragma Export (C, Get_Net_Parent, "ghdl_c__get_net_parent");
++   function Get_Param_Uns32
++     (Inst : Instance;
++      Param : Param_Idx)
++     return Uns32;
++   pragma Export (C, Get_Param_Uns32, "ghdl_c__get_param_uns32");
++   function Get_Param_Pval (Inst : Instance; Param : Param_Idx) return Pval;
++   pragma Export (C, Get_Param_Pval, "ghdl_c__get_param_pval");
++   function Get_Pval_Length (P : Pval) return Uns32;
++   pragma Export (C, Get_Pval_Length, "ghdl_c__get_pval_length");
++   function Read_Pval_Val (P : Pval; Off : Uns32) return Uns32;
++   pragma Export (C, Read_Pval_Val, "ghdl_c__read_pval_val");
++   function Read_Pval_Zx (P : Pval; Off : Uns32) return Uns32;
++   pragma Export (C, Read_Pval_Zx, "ghdl_c__read_pval_zx");
++   procedure Write_Pval (P : Pval; Off : Uns32; Val : Uns32; Zx : Uns32);
++   pragma Export (C, Write_Pval, "ghdl_c__write_pval");
++   function Create_Pval4 (Len : Uns32) return Pval;
++   pragma Export (C, Create_Pval4, "ghdl_c__create_pval4");
++   function Create_Pval2 (Len : Uns32) return Pval;
++   pragma Export (C, Create_Pval2, "ghdl_c__create_pval2");
++   function Get_Input (Inst : Instance; Idx : Port_Idx) return Input;
++   pragma Export (C, Get_Input, "ghdl_c__get_input");
++   function Get_Output (Inst : Instance; Idx : Port_Idx) return Net;
++   pragma Export (C, Get_Output, "ghdl_c__get_output");
++   function Get_Driver (I : Input) return Net;
++   pragma Export (C, Get_Driver, "ghdl_c__get_driver");
++   function Get_Input_Parent (I : Input) return Instance;
++   pragma Export (C, Get_Input_Parent, "ghdl_c__get_input_parent");
++   function Get_Input_Idx (I : Input) return Port_Idx;
++   pragma Export (C, Get_Input_Idx, "ghdl_c__get_input_idx");
++   function Get_First_Sink (N : Net) return Input;
++   pragma Export (C, Get_First_Sink, "ghdl_c__get_first_sink");
++   function Get_Next_Sink (I : Input) return Input;
++   pragma Export (C, Get_Next_Sink, "ghdl_c__get_next_sink");
++   function Get_Instance_First_Attribute (Inst : Instance) return Attribute;
++   pragma Export
++     (C, Get_Instance_First_Attribute,
++      "ghdl_c__get_instance_first_attribute");
++   function Get_Input_Port_First_Attribute
++     (M : Module;
++      Port : Port_Idx)
++     return Attribute;
++   pragma Export
++     (C, Get_Input_Port_First_Attribute,
++      "ghdl_c__get_input_port_first_attribute");
++   function Get_Output_Port_First_Attribute
++     (M : Module;
++      Port : Port_Idx)
++     return Attribute;
++   pragma Export
++     (C, Get_Output_Port_First_Attribute,
++      "ghdl_c__get_output_port_first_attribute");
++   function Get_Attribute_Name (Attr : Attribute) return Name_Id;
++   pragma Export (C, Get_Attribute_Name, "ghdl_c__get_attribute_name");
++   function Get_Attribute_Type (Attr : Attribute) return Uns32;
++   pragma Export (C, Get_Attribute_Type, "ghdl_c__get_attribute_type");
++   function Get_Attribute_Pval (Attr : Attribute) return Pval;
++   pragma Export (C, Get_Attribute_Pval, "ghdl_c__get_attribute_pval");
++   function Get_Attribute_Next (Attr : Attribute) return Attribute;
++   pragma Export (C, Get_Attribute_Next, "ghdl_c__get_attribute_next");
++   function Utils_Get_Id (Inst : Instance) return Module_Id;
++   pragma Export (C, Utils_Get_Id, "ghdl_c__utils__get_id");
++   function Utils_Get_Input_Name (M : Module; I : Port_Idx) return Sname;
++   pragma Export (C, Utils_Get_Input_Name, "ghdl_c__utils__get_input_name");
++   function Utils_Get_Output_Name (M : Module; I : Port_Idx) return Sname;
++   pragma Export (C, Utils_Get_Output_Name, "ghdl_c__utils__get_output_name");
++   function Utils_Get_Input_Width (M : Module; I : Port_Idx) return Width;
++   pragma Export (C, Utils_Get_Input_Width, "ghdl_c__utils__get_input_width");
++   function Utils_Get_Output_Width (M : Module; I : Port_Idx) return Width;
++   pragma Export
++     (C, Utils_Get_Output_Width,
++      "ghdl_c__utils__get_output_width");
++   function Utils_Get_Inout_Flag (M : Module; I : Port_Idx) return Uns32;
++   pragma Export (C, Utils_Get_Inout_Flag, "ghdl_c__utils__get_inout_flag");
++   function Utils_Get_Param_Name (M : Module; I : Param_Idx) return Sname;
++   pragma Export (C, Utils_Get_Param_Name, "ghdl_c__utils__get_param_name");
++   function Utils_Get_Param_Type (M : Module; I : Param_Idx) return Uns32;
++   pragma Export (C, Utils_Get_Param_Type, "ghdl_c__utils__get_param_type");
++   function Utils_Has_One_Connection (N : Net) return Uns32;
++   pragma Export
++     (C, Utils_Has_One_Connection,
++      "ghdl_c__utils__has_one_connection");
++   function Utils_Get_Input_Net (Inst : Instance; Idx : Port_Idx) return Net;
++   pragma Export (C, Utils_Get_Input_Net, "ghdl_c__utils__get_input_net");
++   function Get_Address (Id : Name_Id) return System.Address;
++   pragma Export (C, Get_Address, "ghdl_c__get_address");
++   function Get_Identifier_With_Len
++     (Str : Thin_String_Ptr;
++      Len : Natural)
++     return Name_Id;
++   pragma Export
++     (C, Get_Identifier_With_Len,
++      "ghdl_c__get_identifier_with_len");
++   procedure Disp_Ghdl_Version;
++   pragma Export (C, Disp_Ghdl_Version, "ghdl_c__disp_ghdl_version");
++   procedure Disp_Config;
++   pragma Export (C, Disp_Config, "ghdl_c__disp_config");
++   procedure Init_For_Ghdl_Synth;
++   pragma Export (C, Init_For_Ghdl_Synth, "ghdl_c__init_for_ghdl_synth");
++   function Ghdl_Synth
++     (Init : Natural;
++      Argc : Natural;
++      Argv : C_String_Array_Acc)
++     return Module;
++   pragma Export (C, Ghdl_Synth, "ghdl_c__ghdl_synth");
++   function Ghdl_Synth_Read
++     (Init : Natural;
++      Argc : Natural;
++      Argv : C_String_Array_Acc;
++      Cb : Ghdl_Synth_Read_Cb;
++      Cb_Arg : Pointer_Generic)
++     return Integer;
++   pragma Export (C, Ghdl_Synth_Read, "ghdl_c__ghdl_synth_read");
++   function Ghdl_Synth_With_Params
++     (Entity_Decl : Node;
++      Params : Pval_Cstring_Array_Acc;
++      Nparams : Natural)
++     return Synth_Instance_Acc;
++   pragma Export (C, Ghdl_Synth_With_Params, "ghdl_c__ghdl_synth_with_params");
++   function Get_Instance_Module (Inst : Synth_Instance_Acc) return Module;
++   pragma Export (C, Get_Instance_Module, "ghdl_c__get_instance_module");
++   function Get_Top_Module (Inst : Synth_Instance_Acc) return Module;
++   pragma Export (C, Get_Top_Module, "ghdl_c__get_top_module");
++end Libghdl_Synth_C;

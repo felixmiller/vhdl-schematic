@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>GHDL in Yosys (WebAssembly)</title>
+<style>
+  body { font-family: system-ui, sans-serif; margin: 1.5rem; max-width: 70rem; }
+  textarea { width: 100%; font-family: monospace; font-size: 0.85rem; }
+  pre { background: #f4f4f4; padding: 0.6rem; overflow: auto; max-height: 22rem; font-size: 0.8rem; }
+  .row { display: flex; gap: 1rem; }
+  .row > div { flex: 1; }
+  button { margin: 0.4rem 0.4rem 0.4rem 0; padding: 0.3rem 0.8rem; }
+  #status { font-weight: bold; }
+</style>
+</head>
+<body>
+<h1>GHDL inside Yosys, in the browser</h1>
+<p>One <code>yosys.wasm</code> (Yosys 0.72, built-in <code>ghdl</code> command from
+ghdl-yosys-plugin, GHDL 6.1.0) runs in a worker on an in-memory file system.
+Nothing leaves the browser. <span id="size"></span></p>
+
+<div class="row">
+  <div>
+    <h3>VHDL design (<code>blink.vhd</code>)</h3>
+    <textarea id="blink" rows="18" spellcheck="false"></textarea>
+    <button id="run-vhdl">VHDL → iCE40 JSON</button>
+  </div>
+  <div>
+    <h3>Mixed design: VHDL entity (<code>pwm.vhd</code>) …</h3>
+    <textarea id="pwm" rows="9" spellcheck="false"></textarea>
+    <h3>… in a Verilog top (<code>top.v</code>)</h3>
+    <textarea id="top" rows="6" spellcheck="false"></textarea>
+    <button id="run-mixed">Verilog + VHDL → iCE40 JSON</button>
+  </div>
+</div>
+<span id="status">loading…</span>
+<h3>Yosys script</h3>
+<pre id="script"></pre>
+<h3>Log (stat)</h3>
+<pre id="log"></pre>
+<h3>JSON netlist</h3>
+<p id="json-info"></p>
+
+<script type="module" src="main.js"></script>
+</body>
+</html>

@@ -1,0 +1,13 @@
+name = "toolchain_check"
+description = "GNAT-LLVM and emscripten checks before porting GHDL to WebAssembly"
+version = "0.1.0"
+licenses = "GPL-2.0-or-later"
+executables = ["toolchain_check"]
+
+[configuration]
+generate_ada = false
+generate_c = false
+generate_gpr = false
+
+[[depends-on]]
+gnat_llvm = "=16.1.5"

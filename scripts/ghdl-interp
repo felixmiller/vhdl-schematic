@@ -1,0 +1,14 @@
+#!/bin/bash
+# ghdl-interp: use as GHDL=... for testsuite/testenv.sh
+# Forces --interp on every run command. REAL_GHDL names the real binary.
+# GHDL_RUN_TIMEOUT (seconds, optional) limits each run command.
+# GHDL_RUN_LOG (file, optional) records the directory of each run command.
+c="$1"; shift
+t=()
+[ -n "$GHDL_RUN_TIMEOUT" ] && t=(timeout "$GHDL_RUN_TIMEOUT")
+case "$c" in
+  -r|--elab-run)
+    [ -n "$GHDL_RUN_LOG" ] && echo "$PWD" >> "$GHDL_RUN_LOG"
+    exec "${t[@]}" "$REAL_GHDL" "$c" --interp "$@" ;;
+  *)             exec "$REAL_GHDL" "$c" "$@" ;;
+esac

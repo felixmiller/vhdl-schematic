@@ -1,0 +1,68 @@
+#!/bin/bash
+# Build docs/index.html (the GitHub Pages site): one self-contained HTML file with
+# yosys.wasm (built-in ghdl), the VHDL libraries, the worker, netlistsvg and a
+# sources archive, all embedded as gzip + base64.
+# Needs: a WASI Yosys build with GHDL (YOSYS_BUILD, default the reduced
+# build/yosys-wasi-small: no ABC, only the components the page uses), its
+# optional wasm-opt output (YOSYS_WASM, default YOSYS_BUILD/yosys), the WASI
+# GHDL install (build/wasi/install), node, and the npm packages in
+# schematic/tools (npm ci there).
+set -eu
+root=$(cd "$(dirname "$0")/.." && pwd)
+S=$root/schematic
+T=$root/build/schematic
+SDK=$root/ext/wasi-sdk/wasi-sdk-33.0-x86_64-linux
+YOSYS_BUILD=${YOSYS_BUILD:-$root/build/yosys-wasi-small}
+YOSYS_WASM=${YOSYS_WASM:-$YOSYS_BUILD/yosys}
+OUT=${OUT:-$root/docs/index.html}
+rm -rf "$T"; mkdir -p "$T" "$(dirname "$OUT")"
+gz() { gzip -9 -n -c "$1" > "$2"; }
+
+# Worker: worker.js with browser_wasi_shim, one classic script.
+"$S/tools/node_modules/.bin/esbuild" "$S/worker.js" --bundle --format=iife \
+  --minify --log-level=warning --outfile="$T/worker.js"
+gz "$T/worker.js" "$T/worker.js.gz"
+
+# netlistsvg (the package's browser bundle) and the ELK layout engine it
+# expects as the global ELK (elkjs's browser bundle, loaded first).
+gz "$S/tools/node_modules/netlistsvg/built/netlistsvg.bundle.js" "$T/netlistsvg.js.gz"
+gz "$S/tools/node_modules/elkjs/lib/elk.bundled.js" "$T/elk.js.gz"
+
+# yosys.wasm without DWARF and name section.
+"$SDK/bin/llvm-strip" --strip-all "$YOSYS_WASM" -o "$T/yosys.wasm"
+gz "$T/yosys.wasm" "$T/yosys.wasm.gz"
+
+# Data: GHDL's std and ieee libraries with their sources (the .cf files refer
+# to them) at ghdl/lib/ghdl, Yosys's top-level data files at share.
+mkdir -p "$T/data/ghdl/lib/ghdl" "$T/data/share"
+cp -r "$root"/build/wasi/install/lib/ghdl/{std,ieee,src} "$T/data/ghdl/lib/ghdl/"
+find "$YOSYS_BUILD/share" -maxdepth 1 -type f -exec cp {} "$T/data/share/" \;
+tar --format=ustar --owner=0 --group=0 --sort=name -cf "$T/data.tar" -C "$T/data" ghdl share
+gz "$T/data.tar" "$T/data.tar.gz"
+
+# Sources archive: patches, build scripts and glue, this page, licences.
+A=$T/sources/vhdl-schematic-sources
+mkdir -p "$A"/{patches,build/wasi-glue,schematic,LICENSES}
+cp "$S/SOURCES.md" "$A/"
+cp "$root"/patches/*.patch "$A/patches/"
+cp "$root"/wasi-glue/*.c "$A/build/wasi-glue/"
+cp "$root"/scripts/wasi-libghdl-build.sh "$root"/scripts/yosys-wasi-build.sh \
+   "$root"/docker/wasi.Dockerfile "$root"/docker/wasm.Dockerfile \
+   "$root"/docker/alire-setup.sh "$A/build/"
+cp "$S"/page.html "$S"/page.js "$S"/worker.js "$S"/build.sh "$S"/assemble.py "$A/schematic/"
+cp "$root/ghdl/COPYING.md" "$A/LICENSES/GHDL-GPL-2.0.md"
+cp "$root/yosys/frontends/ghdl/lib/LICENSE" "$A/LICENSES/ghdl-yosys-plugin-GPL-3.0.txt"
+cp "$root/yosys/COPYING" "$A/LICENSES/Yosys-ISC.txt"
+cp "$root/ext/gnat-llvm-16.1.5-COPYING3" "$A/LICENSES/GNAT-runtime-GPL-3.0.txt"
+shim=$root/ext/browser_wasi_shim-0.4.2/package
+cp "$shim/LICENSE-MIT" "$A/LICENSES/browser_wasi_shim-MIT.txt"
+cp "$shim/LICENSE-APACHE" "$A/LICENSES/browser_wasi_shim-Apache-2.0.txt"
+cp "$S/tools/node_modules/netlistsvg/LICENSE" "$A/LICENSES/netlistsvg-MIT.txt"
+cp "$S/tools/node_modules/elkjs/LICENSE.md" "$A/LICENSES/elkjs-EPL-1.0.md" 2>/dev/null ||
+  cp "$S"/tools/node_modules/elkjs/LICENSE* "$A/LICENSES/elkjs-EPL-1.0.txt"
+tar --format=ustar --owner=0 --group=0 --sort=name -cf "$T/sources.tar" -C "$T/sources" vhdl-schematic-sources
+gz "$T/sources.tar" "$T/sources.tar.gz"
+
+python3 -I "$S/assemble.py" "$S/page.html" "$S/page.js" "$T" "$OUT"
+ls -la "$T"/*.gz | awk '{printf "  %-22s %9d\n", $9, $5}' | sed "s#$T/##"
+ls -la "$OUT" | awk -v f="$OUT" '{print "  " f, $5}'

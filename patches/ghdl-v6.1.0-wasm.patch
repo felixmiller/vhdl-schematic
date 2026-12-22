@@ -1,0 +1,494 @@
+diff --git a/src/ghdldrv/ghdlrun.adb b/src/ghdldrv/ghdlrun.adb
+index b0c959967..a62809099 100644
+--- a/src/ghdldrv/ghdlrun.adb
++++ b/src/ghdldrv/ghdlrun.adb
+@@ -82,6 +82,7 @@ with Grt.Backtraces;
+ 
+ with Ghdlcomp; use Ghdlcomp;
+ with Grtlink;
++with Ghdlrun_Config;
+ 
+ package body Ghdlrun is
+    type Run_Mode_Kind is
+@@ -96,7 +97,8 @@ package body Ghdlrun is
+       Run_Elab_Jit
+      );
+ 
+-   Run_Mode : Run_Mode_Kind := Run_Jit;
++   Run_Mode : Run_Mode_Kind :=
++     (if Ghdlrun_Config.Default_Interp then Run_Interp else Run_Jit);
+ 
+    procedure Compile_Init (Analyze_Only : Boolean) is
+    begin
+diff --git a/src/ghdldrv/ghdlrun_config.ads b/src/ghdldrv/ghdlrun_config.ads
+new file mode 100644
+index 000000000..6b0c367e0
+--- /dev/null
++++ b/src/ghdldrv/ghdlrun_config.ads
+@@ -0,0 +1,25 @@
++--  GHDL driver - default run mode.
++--
++--  This program is free software: you can redistribute it and/or modify
++--  it under the terms of the GNU General Public License as published by
++--  the Free Software Foundation, either version 2 of the License, or
++--  (at your option) any later version.
++--
++--  This program is distributed in the hope that it will be useful,
++--  but WITHOUT ANY WARRANTY; without even the implied warranty of
++--  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
++--  GNU General Public License for more details.
++--
++--  You should have received a copy of the GNU General Public License
++--  along with this program.  If not, see <gnu.org/licenses>.
++
++--  Build configuration of the run command.
++--  A build for a target where no code generator can run (wasm32)
++--  provides its own version of this file with Default_Interp set to True.
++
++package Ghdlrun_Config is
++   pragma Pure;
++
++   --  True: run with --interp unless --jit or --elab-jit is given.
++   Default_Interp : constant Boolean := False;
++end Ghdlrun_Config;
+diff --git a/src/grt/grt-lib.adb b/src/grt/grt-lib.adb
+index 0c17964a7..09288c544 100644
+--- a/src/grt/grt-lib.adb
++++ b/src/grt/grt-lib.adb
+@@ -38,11 +38,15 @@ package body Grt.Lib is
+    procedure Ghdl_Memcpy
+      (Dest : Ghdl_Ptr; Src : Ghdl_Ptr; Size : Ghdl_Index_Type)
+    is
+-      procedure Memmove
+-        (Dest : Ghdl_Ptr; Src : Ghdl_Ptr; Size : Ghdl_Index_Type);
++      function Memmove
++        (Dest : Ghdl_Ptr; Src : Ghdl_Ptr; Size : Ghdl_Index_Type)
++        return Ghdl_Ptr;
+       pragma Import (C, Memmove);
++
++      R : Ghdl_Ptr;
++      pragma Unreferenced (R);
+    begin
+-      Memmove (Dest, Src, Size);
++      R := Memmove (Dest, Src, Size);
+    end Ghdl_Memcpy;
+ 
+    procedure Do_Report (Msg : String;
+@@ -414,13 +418,16 @@ package body Grt.Lib is
+ 
+    function Ghdl_Malloc0 (Size : Ghdl_Index_Type) return Ghdl_Ptr
+    is
+-      procedure Memset (Ptr : Ghdl_Ptr; C : Integer; Size : Ghdl_Index_Type);
++      function Memset (Ptr : Ghdl_Ptr; C : Integer; Size : Ghdl_Index_Type)
++                      return Ghdl_Ptr;
+       pragma Import (C, Memset);
+ 
+       Res : Ghdl_Ptr;
++      R : Ghdl_Ptr;
++      pragma Unreferenced (R);
+    begin
+       Res := C_Malloc (Size);
+-      Memset (Res, 0, Size);
++      R := Memset (Res, 0, Size);
+       return Res;
+    end Ghdl_Malloc0;
+ 
+diff --git a/src/grt/grt-main.adb b/src/grt/grt-main.adb
+index 31d63f90c..1efda1586 100644
+--- a/src/grt/grt-main.adb
++++ b/src/grt/grt-main.adb
+@@ -49,6 +49,10 @@ package body Grt.Main is
+    pragma Import (C, Ghdl_Elaborate, "__ghdl_ELABORATE");
+ 
+    --  Wrapper around elaboration just to return 0.
++   --  Called through Run_Through_Longjump, hence convention C.
++   function Ghdl_Elaborate_Wrapper return Integer;
++   pragma Convention (C, Ghdl_Elaborate_Wrapper);
++
+    function Ghdl_Elaborate_Wrapper return Integer is
+    begin
+       Ghdl_Elaborate;
+diff --git a/src/grt/grt-main.ads b/src/grt/grt-main.ads
+index db71120b0..6b9102bb8 100644
+--- a/src/grt/grt-main.ads
++++ b/src/grt/grt-main.ads
+@@ -51,10 +51,13 @@ package Grt.Main is
+    procedure Ghdl_Init_Top_Generics;
+    pragma Export (C, Ghdl_Init_Top_Generics, "__ghdl_init_top_generics");
+ 
++   --  The handler is called from C (jumps.c): it must have convention C.
++   --  With GNAT-LLVM for wasm32, convention Ada differs from C.
+    type Run_Handler is access function return Integer;
++   pragma Convention (C, Run_Handler);
+ 
+    --  Run HAND through a wrapper that catch some errors (in particular on
+    --  windows).  Returns < 0 in case of error.
+    function Run_Through_Longjump (Hand : Run_Handler) return Integer;
+-   pragma Import (Ada, Run_Through_Longjump, "__ghdl_run_through_longjump");
++   pragma Import (C, Run_Through_Longjump, "__ghdl_run_through_longjump");
+ end Grt.Main;
+diff --git a/src/grt/grt-names.adb b/src/grt/grt-names.adb
+index 708167b52..56c178dbe 100644
+--- a/src/grt/grt-names.adb
++++ b/src/grt/grt-names.adb
+@@ -48,8 +48,17 @@ package body Grt.Names is
+                        Name : Ghdl_Str_Len_Ptr;
+                        Is_Path : Boolean)
+    is
+-      procedure Memcpy (Dst : Address; Src : Address; Len : Integer);
+-      pragma Import (C, Memcpy);
++      function Memcpy_C (Dst : Address; Src : Address; Len : Integer)
++                        return Address;
++      pragma Import (C, Memcpy_C, "memcpy");
++
++      procedure Memcpy (Dst : Address; Src : Address; Len : Integer)
++      is
++         R : Address;
++         pragma Unreferenced (R);
++      begin
++         R := Memcpy_C (Dst, Src, Len);
++      end Memcpy;
+ 
+       Len : Ghdl_Index_Type;
+       Base : Std_String_Basep;
+diff --git a/src/grt/grt-processes.ads b/src/grt/grt-processes.ads
+index 58395d7b2..6efe7eb76 100644
+--- a/src/grt/grt-processes.ads
++++ b/src/grt/grt-processes.ads
+@@ -41,11 +41,15 @@ package Grt.Processes is
+    --  >= 0 in case of success (end of time reached).
+    --  < 0 in case of failure or stop request.
+    function Simulation return Integer;
++   pragma Convention (C, Simulation);
+ 
+    --  Broken down version of Simulation.
++   --  Simulation, Simulation_Init and Simulation_Cycle are called through
++   --  Grt.Main.Run_Through_Longjump, hence convention C.
+    function Simulation_Init return Integer;
+-   pragma Export (Ada, Simulation_Init, "__ghdl_simulation_init");
++   pragma Export (C, Simulation_Init, "__ghdl_simulation_init");
+    function Simulation_Cycle return Integer;
++   pragma Convention (C, Simulation_Cycle);
+    procedure Simulation_Finish;
+ 
+    function Simulation_Step return Integer;
+diff --git a/src/grt/grt-stdio.adb b/src/grt/grt-stdio.adb
+new file mode 100644
+index 000000000..18075182f
+--- /dev/null
++++ b/src/grt/grt-stdio.adb
+@@ -0,0 +1,47 @@
++--  GHDL Run Time (GRT) - stdio binding.
++--
++--  This program is free software: you can redistribute it and/or modify
++--  it under the terms of the GNU General Public License as published by
++--  the Free Software Foundation, either version 2 of the License, or
++--  (at your option) any later version.
++--
++--  This program is distributed in the hope that it will be useful,
++--  but WITHOUT ANY WARRANTY; without even the implied warranty of
++--  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
++--  GNU General Public License for more details.
++--
++--  You should have received a copy of the GNU General Public License
++--  along with this program.  If not, see <gnu.org/licenses>.
++--
++--  As a special exception, if other files instantiate generics from this
++--  unit, or you link this unit with other files to produce an executable,
++--  this unit does not by itself cause the resulting executable to be
++--  covered by the GNU General Public License. This exception does not
++--  however invalidate any other reasons why the executable file might be
++--  covered by the GNU Public License.
++
++package body Grt.Stdio is
++   procedure fputc (c : int; stream : FILEs)
++   is
++      R : int;
++      pragma Unreferenced (R);
++   begin
++      R := fputc (c, stream);
++   end fputc;
++
++   procedure fflush (stream : FILEs)
++   is
++      R : int;
++      pragma Unreferenced (R);
++   begin
++      R := fflush (stream);
++   end fflush;
++
++   procedure fclose (Stream : FILEs)
++   is
++      R : int;
++      pragma Unreferenced (R);
++   begin
++      R := fclose (Stream);
++   end fclose;
++end Grt.Stdio;
+diff --git a/src/grt/grt-stdio.ads b/src/grt/grt-stdio.ads
+index d528012b6..f9249c1b3 100644
+--- a/src/grt/grt-stdio.ads
++++ b/src/grt/grt-stdio.ads
+@@ -58,7 +58,13 @@ package Grt.Stdio is
+      (buffer : voids; size : size_t; count : size_t; stream : FILEs)
+      return size_t;
+ 
++   --  The procedure forms below call the function forms and ignore the
++   --  result.  Importing a C function as a procedure would give it a
++   --  signature different from the C prototype, which WebAssembly rejects.
++   --  Each pragma Import is placed before the procedure is declared, so
++   --  that it applies to the function only.
+    function fputc (c : int; stream : FILEs) return int;
++   pragma Import (C, fputc, "putc_unlocked");
+    procedure fputc (c : int; stream : FILEs);
+ 
+    function fputs (s : chars; stream : FILEs) return int;
+@@ -68,6 +74,7 @@ package Grt.Stdio is
+    function ungetc (c : int; stream : FILEs) return int;
+ 
+    function fflush (stream : FILEs) return int;
++   pragma Import (C, fflush);
+    procedure fflush (stream : FILEs);
+ 
+    function feof (stream : FILEs) return int;
+@@ -75,6 +82,7 @@ package Grt.Stdio is
+    function ftell (stream : FILEs) return long;
+ 
+    function fclose (stream : FILEs) return int;
++   pragma Import (C, fclose);
+    procedure fclose (Stream : FILEs);
+ private
+    --  This is a little bit dubious, but this package should be preelaborated,
+@@ -91,16 +99,13 @@ private
+    pragma Import (C, fread);
+ 
+    pragma Import (C, fputs);
+-   pragma Import (C, fputc, "putc_unlocked");
+ 
+    pragma Import (C, fgetc, "getc_unlocked");
+    pragma Import (C, fgets);
+    pragma Import (C, ungetc);
+ 
+-   pragma Import (C, fflush);
+    pragma Import (C, feof, "feof_unlocked");
+    pragma Import (C, ftell);
+-   pragma Import (C, fclose);
+ 
+    pragma Import (C, stdout, "__ghdl_get_stdout");
+    pragma Import (C, stderr, "__ghdl_get_stderr");
+diff --git a/src/grt/grt-vcdz.adb b/src/grt/grt-vcdz.adb
+index eab8ac187..ed4caadc5 100644
+--- a/src/grt/grt-vcdz.adb
++++ b/src/grt/grt-vcdz.adb
+@@ -49,9 +49,12 @@ package body Grt.Vcdz is
+       R := gzputc (Stream, Character'Pos (C));
+    end My_Vcd_Putc;
+ 
+-   procedure My_Vcd_Close is
++   procedure My_Vcd_Close
++   is
++      R : int;
++      pragma Unreferenced (R);
+    begin
+-      gzclose (Stream);
++      R := gzclose (Stream);
+       Stream := NULL_gzFile;
+    end My_Vcd_Close;
+ 
+diff --git a/src/grt/grt-zlib.ads b/src/grt/grt-zlib.ads
+index 3381c86b2..cba175edd 100644
+--- a/src/grt/grt-zlib.ads
++++ b/src/grt/grt-zlib.ads
+@@ -40,6 +40,6 @@ package Grt.Zlib is
+    function gzopen (Path : chars; Mode : chars) return gzFile;
+    pragma Import (C, gzopen);
+ 
+-   procedure gzclose (File : gzFile);
++   function gzclose (File : gzFile) return int;
+    pragma Import (C, gzclose);
+ end Grt.Zlib;
+diff --git a/src/ortho/mcode/wasm_stubs.c b/src/ortho/mcode/wasm_stubs.c
+new file mode 100644
+index 000000000..36c1b5e32
+--- /dev/null
++++ b/src/ortho/mcode/wasm_stubs.c
+@@ -0,0 +1,23 @@
++/* Stubs for the wasm32 build of ghdl_mcode.
++
++   GHDL is free software; you can redistribute it and/or modify it under
++   the terms of the GNU General Public License as published by the Free
++   Software Foundation; either version 2, or (at your option) any later
++   version.
++
++   On wasm32 GHDL runs with --interp only.  The mcode code generator is
++   still linked (through Ortho_Jit) but never generates code, and there
++   is no libgcc unwinder to register its frames with.  */
++
++#include <stdlib.h>
++
++void
++__register_frame_info_bases (void *eh_frame, void *object,
++                             void *tbase, void *dbase)
++{
++  (void) eh_frame;
++  (void) object;
++  (void) tbase;
++  (void) dbase;
++  abort ();
++}
+diff --git a/src/simul/simul-vhdl_simul.adb b/src/simul/simul-vhdl_simul.adb
+index b99218573..e367bf5d9 100644
+--- a/src/simul/simul-vhdl_simul.adb
++++ b/src/simul/simul-vhdl_simul.adb
+@@ -3715,6 +3715,10 @@ package body Simul.Vhdl_Simul is
+ 
+    type Convert_Instance_Acc is access Convert_Instance_Type;
+ 
++   --  Called through Grt.Signals.Conversion_Func_Acc, hence convention C.
++   procedure Conversion_Proc (Data : System.Address);
++   pragma Convention (C, Conversion_Proc);
++
+    procedure Conversion_Proc (Data : System.Address) is
+       Conv : Convert_Instance_Type;
+       pragma Import (Ada, Conv);
+diff --git a/src/synth/synth-verilog_context.adb b/src/synth/synth-verilog_context.adb
+index 2f6e0316d..82f04138b 100644
+--- a/src/synth/synth-verilog_context.adb
++++ b/src/synth/synth-verilog_context.adb
+@@ -126,9 +126,19 @@ package body Synth.Verilog_Context is
+ 
+    procedure Allocate_Frame_For_Scope (Scope : Scope_Acc)
+    is
++      function Memcpy_C
++        (Dest : Frame_Ptr; Src : Frame_Ptr; Len : Storage_Index)
++        return Frame_Ptr;
++      pragma Import (C, Memcpy_C, "memcpy");
++
+       procedure Memcpy
+-        (Dest : Frame_Ptr; Src : Frame_Ptr; Len : Storage_Index);
+-      pragma Import (C, Memcpy);
++        (Dest : Frame_Ptr; Src : Frame_Ptr; Len : Storage_Index)
++      is
++         R : Frame_Ptr;
++         pragma Unreferenced (R);
++      begin
++         R := Memcpy_C (Dest, Src, Len);
++      end Memcpy;
+ 
+       procedure Free (Ptr : Frame_Ptr);
+       pragma Import (C, Free);
+diff --git a/src/synth/synth-vhdl_foreign.adb b/src/synth/synth-vhdl_foreign.adb
+index fe49f253d..3add04d44 100644
+--- a/src/synth/synth-vhdl_foreign.adb
++++ b/src/synth/synth-vhdl_foreign.adb
+@@ -40,6 +40,19 @@ package body Synth.Vhdl_Foreign is
+    --  Avoid multiple lookups (and decoding of FOREIGN value).
+    --  TODO: maybe also cache the caller ?
+ 
++   --  Intrinsics are called through the profile of their VHDL declaration
++   --  (see Profiles below), so the result of get_assert_count (natural) is
++   --  a 32-bit integer, while Ghdl_Get_Assert_Count returns a 64-bit one.
++   --  The mismatch is harmless with the usual native ABIs, but an indirect
++   --  call with a wrong signature traps on WebAssembly.
++   function Get_Assert_Count_I32 (Level : Ghdl_E8) return Ghdl_I32;
++   pragma Convention (C, Get_Assert_Count_I32);
++
++   function Get_Assert_Count_I32 (Level : Ghdl_E8) return Ghdl_I32 is
++   begin
++      return Ghdl_I32 (Grt.Asserts.Ghdl_Get_Assert_Count (Level));
++   end Get_Assert_Count_I32;
++
+    function Get_Intrinsic_Address (Decl : Iir) return Address
+    is
+       use Std_Names;
+@@ -47,7 +60,7 @@ package body Synth.Vhdl_Foreign is
+    begin
+       case Id is
+          when Name_Get_Assert_Count =>
+-            return Grt.Asserts.Ghdl_Get_Assert_Count'Address;
++            return Get_Assert_Count_I32'Address;
+          when Name_Clear_Assert_Count =>
+             return Grt.Asserts.Ghdl_Clear_Assert_Count'Address;
+          when Name_Control_Simulation
+diff --git a/src/verilog/verilog-storages.adb b/src/verilog/verilog-storages.adb
+index 9fa6172ee..1152711de 100644
+--- a/src/verilog/verilog-storages.adb
++++ b/src/verilog/verilog-storages.adb
+@@ -20,6 +20,20 @@ package body Verilog.Storages is
+       return To_Storage (Data)(Off)'Address;
+    end "+";
+ 
++   procedure Memcpy (Dst : Data_Ptr; Src : Data_Ptr; Sz : Storage_Index)
++   is
++      --  memcpy returns its first argument: import it as a function, so
++      --  that the signature matches the C prototype (WebAssembly).
++      function Memcpy_C (Dst : Data_Ptr; Src : Data_Ptr; Sz : Storage_Index)
++                        return Data_Ptr;
++      pragma Import (C, Memcpy_C, "memcpy");
++
++      R : Data_Ptr;
++      pragma Unreferenced (R);
++   begin
++      R := Memcpy_C (Dst, Src, Sz);
++   end Memcpy;
++
+    function Is_Null (Data : Data_Ptr) return Boolean
+    is
+       use System;
+diff --git a/src/verilog/verilog-storages.ads b/src/verilog/verilog-storages.ads
+index 4125c38f2..595c51e15 100644
+--- a/src/verilog/verilog-storages.ads
++++ b/src/verilog/verilog-storages.ads
+@@ -65,7 +65,6 @@ package Verilog.Storages is
+    pragma Import (C, Realloc);
+ 
+    procedure Memcpy (Dst : Data_Ptr; Src : Data_Ptr; Sz : Storage_Index);
+-   pragma Import (C, Memcpy);
+ 
+    procedure Free (F : Data_Ptr);
+    pragma Import (C, Free);
+diff --git a/testsuite/gna/issue1622/testsuite.sh b/testsuite/gna/issue1622/testsuite.sh
+index f347e410f..26ed887de 100755
+--- a/testsuite/gna/issue1622/testsuite.sh
++++ b/testsuite/gna/issue1622/testsuite.sh
+@@ -7,8 +7,8 @@
+ # with "multiple definition" errors.  GHDL now reports the collision.
+ # Only the compiled backends (gcc, llvm) write object files; the JIT
+ # backends (mcode, llvm-jit) do not and are not affected.  See issue1622.
+-if "$GHDL" --version | grep -q "JIT code generator"; then
+-  echo "This test needs a backend that writes object files, skipped on a JIT (see issue1622)"
++if "$GHDL" --version | grep -qE "JIT code generator|interpretation"; then
++  echo "This test needs a backend that writes object files, skipped on a JIT or interpreter (see issue1622)"
+   exit 0
+ fi
+ 
+diff --git a/testsuite/gna/issue539/testsuite.sh b/testsuite/gna/issue539/testsuite.sh
+index 743b19bf2..e3dabd899 100755
+--- a/testsuite/gna/issue539/testsuite.sh
++++ b/testsuite/gna/issue539/testsuite.sh
+@@ -10,8 +10,8 @@
+ # Only the compiled backends (gcc, llvm) write object files; the JIT
+ # backends (mcode, llvm-jit) do not and are not affected.  See issue539
+ # (and the identical issue1622).
+-if "$GHDL" --version | grep -q "JIT code generator"; then
+-  echo "This test needs a backend that writes object files, skipped on a JIT (see issue539)"
++if "$GHDL" --version | grep -qE "JIT code generator|interpretation"; then
++  echo "This test needs a backend that writes object files, skipped on a JIT or interpreter (see issue539)"
+   exit 0
+ fi
+ 
+diff --git a/testsuite/gna/ticket51/testsuite.sh b/testsuite/gna/ticket51/testsuite.sh
+index 96663b9bd..de38e6991 100755
+--- a/testsuite/gna/ticket51/testsuite.sh
++++ b/testsuite/gna/ticket51/testsuite.sh
+@@ -5,8 +5,8 @@
+ analyze ent.vhdl
+ elab_simulate ent
+ 
+-if "$GHDL" -v | egrep -q 'JIT code'; then
+-  echo "Option -o not supported by JIT"
++if "$GHDL" -v | egrep -q 'JIT code|interpretation'; then
++  echo "Option -o not supported by JIT or interpreter"
+ else
+   "$GHDL" --elab-run -o ent1 ent
+   "$GHDL" --elab-run -o "$PWD/ent2" ent

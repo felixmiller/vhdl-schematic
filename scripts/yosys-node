@@ -1,0 +1,18 @@
+#!/bin/bash
+# The WASI yosys.wasm as a yosys executable (YOSYS=... for the plugin tests,
+# --yosys for sby). The current directory is the program's root; /work and
+# /tmp keep their host paths (absolute paths in sby scripts, ABC temp dirs),
+# Yosys's data files are at /share, where Yosys looks for them on WASI.
+# Env: YOSYS_WASM (default build/yosys-wasi/yosys),
+#      GHDL_PREFIX (default: the WASI GHDL install's VHDL libraries),
+#      WASI_ROOT=1 with YOSYS_WASM=.../yosys-pwd.wasm (test variant).
+wasm=${YOSYS_WASM:-/work/build/yosys-wasi/yosys}
+if [ -n "${WASI_ROOT:-}" ]; then
+  # Test binary yosys-pwd.wasm: host "/" as "/", starts in $PWD.
+  export WASI_DIRS=${WASI_DIRS:-/share=$(dirname "$wasm")/share}
+else
+  export WASI_DIRS=${WASI_DIRS:-/work:/tmp:/share=$(dirname "$wasm")/share}
+fi
+export GHDL_PREFIX=${GHDL_PREFIX:-/work/build/wasi/install/lib/ghdl}
+exec node --experimental-wasm-exnref --no-warnings /work/scripts/wasi-run.mjs \
+  "$wasm" "$@"
