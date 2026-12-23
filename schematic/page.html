@@ -56,9 +56,22 @@
     </select></label>
     <label><input type="checkbox" id="synopsys" checked> -fsynopsys</label>
   </div>
-  <label><small>extra Yosys commands after <code>proc</code>, e.g. <code>opt</code>,
-    <code>flatten</code>, <code>synth</code> (generic gates: this reduced Yosys has
-    no ABC); <code>help</code> lists all commands in the log</small>
+  <div class="opts">
+    <label>target <select id="target">
+      <option value="rtl" selected>RTL schematic</option>
+      <option value="generic">generic gates (synth)</option>
+      <optgroup label="FPGA (downloads 14 MB once)">
+        <option value="ice40">Lattice iCE40</option>
+        <option value="ecp5">Lattice ECP5</option>
+        <option value="gowin">Gowin</option>
+        <option value="gatemate">Cologne Chip GateMate</option>
+        <option value="xilinx">Xilinx 7-Series</option>
+      </optgroup>
+    </select></label>
+  </div>
+  <label><small>extra Yosys commands after <code>proc</code> or the synthesis,
+    e.g. <code>opt</code>, <code>flatten</code>; <code>help</code> lists all
+    commands in the log</small>
     <input type="text" id="extra" spellcheck="false"></label>
   <div class="opts">
     <button id="run" disabled>Show schematic</button>
@@ -78,7 +91,9 @@
     wasi-libc and LLVM runtimes MIT and Apache-2.0 WITH LLVM-exception,
     browser_wasi_shim MIT OR Apache-2.0, netlistsvg MIT (also its skin, which
     the colour schemes are made from; full colours are tints of the Okabe-Ito
-    palette), elkjs EPL-1.0.
+    palette), elkjs EPL-1.0. The FPGA targets come as a second module
+    (<code>targets/</code>, loaded on demand) that also contains ABC (see its
+    copyright notice).
     <a id="sources" href="#">Download the sources archive</a> (patches,
     build scripts, licence texts and the exact source versions).</small></p>
   </details>

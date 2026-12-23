@@ -76,12 +76,71 @@ async function startWorker() {
   worker.onerror = (e) => onReady.reject(new Error(e.message || 'worker failed'));
 }
 
-function yosys(args, files, outputs) {
+function request(msg, transfer = []) {
   const id = nextId++;
   return new Promise((resolve) => {
     pending.set(id, resolve);
-    worker.postMessage({ type: 'run', id, args, files, outputs });
+    worker.postMessage({ ...msg, id }, transfer);
   });
+}
+function yosys(binary, args, files, outputs) {
+  return request({ type: 'run', binary, args, files, outputs });
+}
+
+// Synthesis per target: the RTL schematic and generic gates use the embedded
+// Yosys (no ABC); the FPGA flows need the second module with ABC, a separate
+// file next to the page (targets/), fetched on first use and then kept by
+// the browser cache. I/O buffers are left out where the flow allows it.
+const TARGETS = {
+  rtl: { cmd: null, binary: 'main' },
+  generic: { cmd: 'synth', binary: 'main' },
+  ice40: { cmd: 'synth_ice40', binary: 'targets' },
+  ecp5: { cmd: 'synth_ecp5', binary: 'targets' },
+  gowin: { cmd: 'synth_gowin -noiopads', binary: 'targets' },
+  gatemate: { cmd: 'synth_gatemate -noiopad', binary: 'targets' },
+  xilinx: { cmd: 'synth_xilinx -noiopad', binary: 'targets' },
+};
+
+// Fetch a gzip file, with progress in the status line; returns the
+// uncompressed bytes. (A server may already have removed the gzip layer.)
+async function fetchGz(url, what) {
+  const resp = await fetch(url);
+  if (!resp.ok) throw new Error(`${url}: HTTP ${resp.status}`);
+  const total = Number(resp.headers.get('content-length')) || 0;
+  const reader = resp.body.getReader();
+  const chunks = [];
+  let got = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    chunks.push(value);
+    got += value.length;
+    if (what) setStatus(`loading ${what}: ${(got / 1048576).toFixed(1)}${total ? ` of ${(total / 1048576).toFixed(1)}` : ''} MB…`);
+  }
+  const blob = new Blob(chunks);
+  const head = new Uint8Array(await blob.slice(0, 2).arrayBuffer());
+  if (head[0] !== 0x1f || head[1] !== 0x8b) return blob.arrayBuffer();
+  return new Response(blob.stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+}
+
+let targetsLoading = null;
+function loadTargets() {
+  if (!targetsLoading) {
+    targetsLoading = (async () => {
+      if (location.protocol === 'file:') {
+        throw new Error('the FPGA targets are a separate file that the browser does not load '
+          + 'for a page opened from disk: use the hosted page or any web server');
+      }
+      const t0 = performance.now();
+      const wasm = await fetchGz('targets/yosys-targets.wasm.gz', 'FPGA targets');
+      const data = await fetchGz('targets/targets-data.tar.gz');
+      setStatus('compiling FPGA targets…');
+      const r = await request({ type: 'load-targets', wasm, data }, [wasm, data]);
+      if (r.error) throw new Error(r.error);
+      state.targetsMs = performance.now() - t0;
+    })().catch((e) => { targetsLoading = null; throw e; });
+  }
+  return targetsLoading;
 }
 
 // Pan and zoom of the drawn SVG (CSS transform inside #view).
@@ -156,19 +215,29 @@ async function draw(json, keepView) {
       if (cell.type === '$scopeinfo') delete m.cells[name];
     }
   }
+  // netlistsvg draws only the top module, but its browser bundle validates
+  // every module: give it just the top one (vendor flows bring library and
+  // helper modules), with high-impedance bits shown as x (its schema knows
+  // only 0, 1 and x). The JSON download keeps the complete netlist.
+  const topName = Object.keys(netlist.modules).find((m) => netlist.modules[m].attributes?.top)
+    || Object.keys(netlist.modules)[0];
+  const topModule = netlist.modules[topName];
+  for (const cell of Object.values(topModule.cells || {})) {
+    for (const bits of Object.values(cell.connections || {})) {
+      bits.forEach((b, i) => { if (b === 'z') bits[i] = 'x'; });
+    }
+  }
   // render() logs layout errors and then resolves without a result.
-  const svgText = await netlistsvg.render(currentSkin(), netlist);
+  const svgText = await netlistsvg.render(currentSkin(), { modules: { [topName]: topModule } });
   if (typeof svgText !== 'string') throw new Error('netlistsvg could not lay out this netlist (see the browser console)');
   const drawMs = performance.now() - t1;
   $('view').innerHTML = svgText;
   view.svg = $('view').querySelector('svg');
   if (keepView) applyTransform(); else fit();
   download('dl-svg', svgText, 'image/svg+xml');
-  const top = Object.keys(netlist.modules).find((m) => netlist.modules[m].attributes?.top)
-    || Object.keys(netlist.modules)[0];
-  const cells = Object.keys(netlist.modules[top].cells).length;
-  $('info').textContent = `${top}: ${cells} cells`;
-  return { svg: svgText, top, cells, drawMs };
+  const cells = Object.keys(topModule.cells).length;
+  $('info').textContent = `${topName}: ${cells} cells`;
+  return { svg: svgText, top: topName, cells, drawMs };
 }
 
 $('skin').onchange = async () => {
@@ -183,13 +252,26 @@ async function show() {
   $('run').disabled = true;
   const top = $('top').value.trim();
   const extra = $('extra').value.trim().replace(/;\s*$/, '');
+  const target = TARGETS[$('target').value] || TARGETS.rtl;
+  if (target.binary === 'targets') {
+    try {
+      await loadTargets();
+    } catch (e) {
+      setStatus(`cannot load the FPGA targets: ${e.message}`, true);
+      $('run').disabled = false;
+      const result = { status: 'no targets', error: String(e), svg: null };
+      state.last = result;
+      return result;
+    }
+  }
   const ghdl = `ghdl --std=${$('std').value}${$('synopsys').checked ? ' -fsynopsys' : ''} design.vhd -e${top ? ` ${top}` : ''}`;
-  const script = [ghdl, top ? `hierarchy -top ${top}` : 'hierarchy -auto-top', 'proc', extra,
+  const step = target.cmd ? `${target.cmd}${top ? ` -top ${top}` : ''}` : 'proc';
+  const script = [ghdl, top ? `hierarchy -top ${top}` : 'hierarchy -auto-top', step, extra,
     'write_json netlist.json'].filter(Boolean).join('; ');
   $('script').textContent = `yosys -p "${script}"`;
   setStatus('synthesizing…');
   const t0 = performance.now();
-  const r = await yosys(['-p', script], { 'design.vhd': $('vhdl').value }, ['netlist.json']);
+  const r = await yosys(target.binary, ['-p', script], { 'design.vhd': $('vhdl').value }, ['netlist.json']);
   const tYosys = performance.now() - t0;
   $('log').textContent = r.error || r.stdout + r.stderr;
   const result = { status: r.status, yosysMs: tYosys, error: r.error, svg: null };
@@ -197,7 +279,8 @@ async function show() {
   state.runs++;
   const json = r.outputs && r.outputs['netlist.json'];
   if (r.status !== 0 || !json) {
-    const msg = (r.stderr.split('\n').find((l) => /error|ERROR/.test(l)) || `exit ${r.status}`).trim();
+    const msg = (r.error || (r.stderr || '').split('\n').find((l) => /error|ERROR/.test(l))
+      || `exit ${r.status}`).trim();
     setStatus(`failed: ${msg}`, true);
     $('logbox').open = true;
     $('run').disabled = false;

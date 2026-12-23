@@ -663,3 +663,65 @@ netlist with the same zoom, and the choice is kept in localStorage. Three
 candidates (pastel, Okabe-Ito, minimal) were compared on
 `schematic/examples/accu.vhd` (accumulator with every element type). The test
 (`schematic/test.mjs`) checks the colours before and after switching.
+
+## Measured: FPGA targets in the page (2026-12-23)
+
+Variant with ABC and `synth_ice40`, `synth_lattice` (provides `synth_ecp5`),
+`synth_gowin`, `synth_gatemate`, `synth_xilinx` besides the page's commands
+(relinked in the full build directory with `YOSYS_COMPONENTS`, then set back
+to `everything`; kept as `build/yosys-wasi-targets.wasm`):
+
+| Yosys with GHDL | stripped | gzip -9 | base64 in the page |
+|---|---|---|---|
+| reduced (page now) | 12.1 MiB | 3.3 MiB | 4.4 MiB |
+| reduced + ABC + 5 targets | 45.5 MiB | 13.7 MiB | 18.3 MiB |
+| full | 53.3 MiB | 15.9 MiB | 21.2 MiB |
+
+Data files of the five targets: 0.41 MB gzipped. ABC is about 10 MiB of the
+gzipped size. A single-file page with the targets would be about 20 MB.
+
+All five flows map `schematic/examples/accu.vhd` under node (iCE40: 12
+SB_LUT4, 3 SB_CARRY, 4 SB_DFFESR; ECP5: 19 LUT4, 4 TRELLIS_FF, 5 PFUMX,
+3 L6MUX21; Gowin: 7 LUT3, 6 ALU, 4 DFFRE; GateMate: 6 CC_LUT3, 5 CC_LUT4,
+4 CC_ADDF, 4 CC_DFF; Xilinx: 6 LUTs, 1 CARRY4, 4 FDRE).
+
+Yosys 0.72 component bug: `abc9` (passes/techmap/abc9.cc:424) runs
+`write_xaiger2`, but its component only requires `write_xaiger`; with a
+reduced component list every flow using abc9 fails with "No such command:
+write_xaiger2". Adding `write_aiger2` (which provides it) fixes it. Not
+reported upstream yet.
+
+## FPGA targets on demand, primitive colours (2026-12-23)
+
+- Target selector: RTL schematic (default, `proc`), generic gates (`synth`,
+  embedded Yosys without ABC), and `synth_ice40`, `synth_ecp5`,
+  `synth_gowin -noiopads`, `synth_gatemate -noiopad`, `synth_xilinx -noiopad`
+  (I/O buffers left out where the flow allows it). The FPGA flows run in a
+  second module with ABC (`build/yosys-wasi-targets`, see "Measured: FPGA
+  targets"), served as `docs/targets/yosys-targets.wasm.gz` plus
+  `targets-data.tar.gz` (the five target directories of Yosys's share) and
+  fetched on first use with progress; from `file://` the page explains that
+  they need the hosted page or a web server. The worker keeps both modules.
+- netlistsvg's browser bundle validates every module of the JSON; vendor
+  flows bring library and helper modules (`$__ABC9_BARRIER` with `z` bits)
+  that fail its schema. The page now gives netlistsvg only the top module
+  (and shows `z` bits of the top module as `x`); the JSON download is
+  complete.
+- Primitive colours: `make-skins.py` takes the targets' cell libraries,
+  classifies the module names (LUTs and logic cells as gates, flip-flops and
+  latches, carry/adders/multipliers/DSP as arithmetic, wide multiplexers,
+  input/bidirectional/clock buffers and PLLs as inputs, output buffers,
+  GND/VCC as constants; memories and the rest stay "other block") and adds
+  a coloured copy of the generic template per kind with the names as
+  aliases. netlistsvg puts the cell type into the first child of a generic
+  template and replaces its last four children (the ports), so the aliases
+  sit after the label.
+- OR and NOR fill: their body outline is an open path, so the fill closed it
+  with a straight line on the left; the filled body now follows the concave
+  back arc.
+- Final test (2026-12-23, idle laptop): from disk 9 of 9, over HTTP 17 of 17,
+  in Chrome 156 and Firefox 146. Accumulator example, yosys time per target
+  (Chrome / Firefox): iCE40 2.4 / 3.7 s (includes the first use), ECP5
+  1.3 / 6.4 s, Gowin 0.7 / 2.7 s, GateMate 0.5 / 1.9 s, Xilinx 18 / 54 s
+  (synth_xilinx does far more work). Target module 14.4 MB gzipped, target
+  data 0.37 MB.

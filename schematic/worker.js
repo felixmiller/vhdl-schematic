@@ -3,7 +3,11 @@
 //
 // {type: 'init', wasm: ArrayBuffer, data: ArrayBuffer (tar)}
 //   -> {type: 'ready', ms} or {type: 'error', error}
-// {type: 'run', id, args: [...], files: {name: text}, outputs: [name, ...]}
+// {type: 'load-targets', id, wasm: ArrayBuffer, data: ArrayBuffer (tar)}
+//   -> {type: 'loaded', id, ms}: the second module (ABC, FPGA targets) and
+//   its data files (Yosys's target directories under share)
+// {type: 'run', id, binary: 'main' | 'targets', args: [...],
+//  files: {name: text}, outputs: [name, ...]}
 //   -> {type: 'done', id, status, ms, stdout, stderr, outputs: {name: text}}
 //
 // Every run gets a fresh instance and file system (Yosys keeps global
@@ -16,6 +20,8 @@ import {
 
 let wasmModule = null;
 let dataFiles = [];
+let targetsModule = null;
+let targetFiles = [];
 
 // Regular files of a ustar archive: [[path, Uint8Array], ...]
 function untar(buf) {
@@ -55,9 +61,11 @@ function makeRoot(entries) {
   return convert(tree);
 }
 
-async function run({ args, files, outputs }) {
+async function run({ binary, args, files, outputs }) {
   const enc = new TextEncoder();
-  const entries = dataFiles.concat(
+  const targets = binary === 'targets';
+  if (targets && !targetsModule) throw new Error('FPGA targets not loaded');
+  const entries = dataFiles.concat(targets ? targetFiles : [],
     Object.entries(files).map(([name, text]) => [name, enc.encode(text)]),
   );
   const root = makeRoot(entries);
@@ -71,7 +79,7 @@ async function run({ args, files, outputs }) {
     new PreopenDirectory('/', root),
   ];
   const wasi = new WASI(['yosys', ...args], ['NO_COLOR=1'], fds);
-  const instance = await WebAssembly.instantiate(wasmModule, {
+  const instance = await WebAssembly.instantiate(targets ? targetsModule : wasmModule, {
     wasi_snapshot_preview1: wasi.wasiImport,
   });
   const t0 = performance.now();
@@ -99,6 +107,11 @@ self.onmessage = async (ev) => {
       wasmModule = await WebAssembly.compile(m.wasm);
       dataFiles = untar(m.data);
       self.postMessage({ type: 'ready', ms: performance.now() - t0 });
+    } else if (m.type === 'load-targets') {
+      const t0 = performance.now();
+      targetsModule = await WebAssembly.compile(m.wasm);
+      targetFiles = untar(m.data);
+      self.postMessage({ type: 'loaded', id: m.id, ms: performance.now() - t0 });
     } else if (m.type === 'run') {
       self.postMessage({ type: 'done', id: m.id, ...(await run(m)) });
     }

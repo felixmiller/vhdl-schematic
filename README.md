@@ -13,6 +13,14 @@ write_json`, and [netlistsvg](https://github.com/nturley/netlistsvg) draws
 the JSON netlist. Extra Yosys commands (`opt`, `flatten`, `synth`, ...) can be
 added after `proc`.
 
+A target selector also shows the design after synthesis: generic gates,
+or mapped to Lattice iCE40 or ECP5, Gowin, Cologne Chip GateMate or Xilinx
+7-Series primitives, coloured by kind (LUTs, flip-flops, carry and arithmetic,
+I/O and clock buffers). The FPGA targets come as a second WebAssembly module
+with ABC (`docs/targets/`, 14 MB) that the page fetches the first time a
+target is chosen; they therefore need the hosted page or a web server,
+while the RTL schematic also works offline.
+
 Needs a browser with WebAssembly exception handling in its current form
 (exnref): tested with Chrome 156 and Firefox 146, Safari untested.
 

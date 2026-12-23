@@ -13,6 +13,10 @@ S=$root/schematic
 T=$root/build/schematic
 SDK=$root/ext/wasi-sdk/wasi-sdk-33.0-x86_64-linux
 YOSYS_BUILD=${YOSYS_BUILD:-$root/build/yosys-wasi-small}
+# The FPGA targets: a second Yosys build with ABC (see SOURCES.md), served
+# as separate files next to the page and loaded on demand.
+TARGETS_BUILD=${TARGETS_BUILD:-$root/build/yosys-wasi-targets}
+TARGET_DIRS="ice40 lattice gowin gatemate xilinx"
 YOSYS_WASM=${YOSYS_WASM:-$YOSYS_BUILD/yosys}
 OUT=${OUT:-$root/docs/index.html}
 rm -rf "$T"; mkdir -p "$T" "$(dirname "$OUT")"
@@ -29,7 +33,11 @@ gz "$S/tools/node_modules/netlistsvg/built/netlistsvg.bundle.js" "$T/netlistsvg.
 gz "$S/tools/node_modules/elkjs/lib/elk.bundled.js" "$T/elk.js.gz"
 
 # Colour schemes for netlistsvg: Okabe-Ito tints (default) and minimal.
-python3 -I "$S/make-skins.py" "$S/tools/node_modules/netlistsvg/lib/default.svg" "$T/skins"
+# FPGA primitives are coloured by kind, from the targets' cell libraries.
+TS=$TARGETS_BUILD/share
+python3 -I "$S/make-skins.py" "$S/tools/node_modules/netlistsvg/lib/default.svg" "$T/skins" \
+  "$TS"/ice40/cells_sim.v "$TS"/lattice/cells_*ecp5.v "$TS"/gowin/cells_*.v \
+  "$TS"/gatemate/cells_*.v "$TS"/xilinx/cells_*.v
 gz "$T/skins/okabe-ito.svg" "$T/skin-colour.svg.gz"
 gz "$T/skins/minimal.svg" "$T/skin-minimal.svg.gz"
 
@@ -60,6 +68,7 @@ cp "$root/ghdl/COPYING.md" "$A/LICENSES/GHDL-GPL-2.0.md"
 cp "$root/yosys/frontends/ghdl/lib/LICENSE" "$A/LICENSES/ghdl-yosys-plugin-GPL-3.0.txt"
 cp "$root/yosys/COPYING" "$A/LICENSES/Yosys-ISC.txt"
 cp "$root/ext/gnat-llvm-16.1.5-COPYING3" "$A/LICENSES/GNAT-runtime-GPL-3.0.txt"
+cp "$root/yosys/abc/copyright.txt" "$A/LICENSES/ABC-copyright.txt"
 shim=$root/ext/browser_wasi_shim-0.4.2/package
 cp "$shim/LICENSE-MIT" "$A/LICENSES/browser_wasi_shim-MIT.txt"
 cp "$shim/LICENSE-APACHE" "$A/LICENSES/browser_wasi_shim-Apache-2.0.txt"
@@ -70,5 +79,16 @@ tar --format=ustar --owner=0 --group=0 --sort=name -cf "$T/sources.tar" -C "$T/s
 gz "$T/sources.tar" "$T/sources.tar.gz"
 
 python3 -I "$S/assemble.py" "$S/page.html" "$S/page.js" "$T" "$OUT"
+
+# Files loaded on demand (next to the page, in targets/).
+TD=$(dirname "$OUT")/targets
+mkdir -p "$TD"
+"$SDK/bin/llvm-strip" --strip-all "$TARGETS_BUILD/yosys" -o "$T/yosys-targets.wasm"
+gz "$T/yosys-targets.wasm" "$TD/yosys-targets.wasm.gz"
+mkdir -p "$T/tdata/share"
+for d in $TARGET_DIRS; do cp -r "$TARGETS_BUILD/share/$d" "$T/tdata/share/"; done
+tar --format=ustar --owner=0 --group=0 --sort=name -cf "$T/targets-data.tar" -C "$T/tdata" share
+gz "$T/targets-data.tar" "$TD/targets-data.tar.gz"
+ls -la "$TD" | awk 'NR > 3 {printf "  targets/%-24s %9d\n", $9, $5}'
 ls -la "$T"/*.gz | awk '{printf "  %-22s %9d\n", $9, $5}' | sed "s#$T/##"
 ls -la "$OUT" | awk -v f="$OUT" '{print "  " f, $5}'

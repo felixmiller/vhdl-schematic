@@ -14,8 +14,30 @@ const pw = await import(pathToFileURL(kind === 'firefox'
 const binary = process.argv[2] || (kind === 'firefox'
   ? `${process.env.HOME}/.cache/ms-playwright/firefox-1509/firefox/firefox`
   : `${process.env.HOME}/.cache/ms-playwright/chromium_headless_shell-1248/chrome-headless-shell-linux64/chrome-headless-shell`);
-const page_url = /^https?:/.test(process.env.PAGE || '') ? process.env.PAGE
-  : pathToFileURL(process.env.PAGE || path.join(root, 'docs/index.html')).href;
+// PAGE: a URL, or a page file (default docs/index.html). SERVE=1 serves the
+// page's directory over HTTP (the FPGA targets do not load from file://).
+const fs = await import('node:fs');
+const http = await import('node:http');
+let page_url;
+let server = null;
+const pageFile = /^https?:/.test(process.env.PAGE || '') ? null
+  : path.resolve(process.env.PAGE || path.join(root, 'docs/index.html'));
+if (!pageFile) {
+  page_url = process.env.PAGE;
+} else if (process.env.SERVE) {
+  const dir = path.dirname(pageFile);
+  server = http.createServer((req, res) => {
+    const f = path.join(dir, decodeURIComponent(new URL(req.url, 'http://x').pathname));
+    const file = f.endsWith('/') ? path.join(f, 'index.html') : f;
+    if (!file.startsWith(dir) || !fs.existsSync(file)) { res.writeHead(404).end(); return; }
+    const body = fs.readFileSync(file);
+    res.writeHead(200, { 'content-length': body.length }).end(body);
+  });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  page_url = `http://127.0.0.1:${server.address().port}/${path.basename(pageFile)}`;
+} else {
+  page_url = pathToFileURL(pageFile).href;
+}
 const shots = path.join(root, 'build/schematic');
 
 const browser = await pw[kind].launch({ executablePath: binary });
@@ -43,7 +65,7 @@ async function run(name, { vhdl, top = '', extra = '', expectOk = true }) {
     svgBytes: x.svg ? x.svg.length : 0, svgText: x.svg || '', error: x.error,
     statusText: document.getElementById('status').textContent,
   })));
-  const ok = expectOk ? r.status === 0 && r.svgBytes > 0 : r.status !== 0 && /failed/.test(r.statusText);
+  const ok = expectOk ? r.status === 0 && r.svgBytes > 0 : r.status !== 0 && /failed|cannot load/.test(r.statusText);
   if (!ok) failed++;
   console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}: exit ${r.status}, `
     + (r.svgBytes ? `${r.top}, ${r.cells} cells, svg ${r.svgBytes} bytes, GHDL+Yosys ${r.yosysMs.toFixed(0)} ms, drawing ${r.drawMs.toFixed(0)} ms`
@@ -79,7 +101,6 @@ await run('synth', { vhdl: null, extra: 'synth -flatten' });
 
 // Colour schemes: the full scheme fills flip-flops with Okabe-Ito yellow,
 // the minimal one with a pale yellow and leaves gates white.
-const fs = await import('node:fs');
 const accu = fs.readFileSync(path.join(here, 'examples/accu.vhd'), 'utf8');
 await page.evaluate(() => { document.getElementById('skin').value = 'colour'; });
 const full = await run('colours-full', { vhdl: accu, top: 'accu' });
@@ -95,5 +116,26 @@ const okMin = switched.includes('#fff2cc') && !switched.includes('#f7d999');
 if (!okFull || !okMin) failed++;
 console.log(`${okFull && okMin ? 'ok  ' : 'FAIL'} colour switch: full scheme ${okFull ? 'present' : 'MISSING'}, minimal after switch ${okMin ? 'present' : 'MISSING'}`);
 await page.evaluate(() => { document.getElementById('skin').value = 'colour'; });
+
+// FPGA targets: loaded on demand; from file:// the page must say why not.
+const targets = { ice40: 'SB_LUT4', ecp5: 'TRELLIS_FF', gowin: 'DFFRE', gatemate: 'CC_DFF', xilinx: 'FDRE' };
+if (page_url.startsWith('file:')) {
+  await page.evaluate(() => { document.getElementById('target').value = 'ice40'; });
+  const r = await run('target-from-disk', { vhdl: accu, top: 'accu', expectOk: false });
+  const okMsg = /web server/.test(r.statusText);
+  if (!okMsg) failed++;
+  console.log(`${okMsg ? 'ok  ' : 'FAIL'} targets from disk: ${r.statusText}`);
+} else {
+  for (const [t, prim] of Object.entries(targets)) {
+    await page.evaluate((v) => { document.getElementById('target').value = v; }, t);
+    const r = await run(`target-${t}`, { vhdl: accu, top: 'accu' });
+    const okPrim = r.svgText.includes(prim);
+    if (!okPrim) failed++;
+    const extra = t === 'ice40' ? `, targets loaded in ${((await page.evaluate(() => window.schematic.targetsMs)) / 1000).toFixed(1)} s` : '';
+    console.log(`${okPrim ? 'ok  ' : 'FAIL'} ${t}: ${prim} ${okPrim ? 'in' : 'NOT in'} the schematic${extra}`);
+  }
+}
+await page.evaluate(() => { document.getElementById('target').value = 'rtl'; });
 await browser.close();
+if (server) server.close();
 process.exitCode = failed ? 1 : 0;
