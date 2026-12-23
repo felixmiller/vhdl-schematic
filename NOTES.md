@@ -739,3 +739,27 @@ the position, a gutter marker, the message on hover; warnings are counted
 in the status line, and a failure in the status line jumps to the first
 error when clicked. Page 6.46 MB. Test: from disk 10 of 10, over HTTP
 18 of 18, Chrome 156 and Firefox 146.
+
+## Selection and LUT functions (2026-12-23)
+
+- netlistsvg's SVG gives every cell group the id `cell_<Yosys cell name>`.
+  A press on the drawing that moves less than 4 px is a click: it selects the
+  cell under the pointer (red glow) and opens a details panel (type,
+  parameters, connections with signal names from `netnames`; nets without a
+  visible name show as "internal (n bits)"). Esc or x closes it; the
+  selection survives a colour switch.
+- LUTs (SB_LUT4, ECP5 LUT4, Gowin LUT1 to 4, GateMate CC_LUT1 to 4, Xilinx
+  LUT1 to 6): INIT/LUT_INIT (binary string or `0x` hex) indexed with the
+  inputs in pin order, first pin (I0 or A) as the lowest bit, as in Yosys's
+  cells_sim.v models (checked for all five families). Inputs tied to
+  constants are left out. Shown as KV map (default; up to 4 variables, Gray
+  coded, low variables as columns) or truth table, switchable, choice kept
+  in localStorage. Not decoded yet: LUT6_2, CC_L2T4/L2T5, CFGLUT5.
+- netlistsvg modifies the netlist it draws (constants become nets of its
+  own), so it gets a copy; the panel uses the original. The skin's aliases,
+  which netlistsvg copied into every drawn cell, are stripped from the SVG.
+- Test: a real click on the RTL adder; every LUT of the five target
+  netlists of the accumulator decodes (55); `y <= (a and b) or c` on iCE40
+  gives the right function for all 8 input combinations, a KV map of 8 cells
+  and a truth table of 8 rows. 12 of 12 from disk, 27 of 27 over HTTP,
+  Chrome 156 and Firefox 146.

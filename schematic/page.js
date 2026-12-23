@@ -175,17 +175,265 @@ $('view').addEventListener('wheel', (ev) => {
 }, { passive: false });
 $('view').addEventListener('pointerdown', (ev) => {
   const start = { x: ev.clientX - view.x, y: ev.clientY - view.y };
+  const down = { x: ev.clientX, y: ev.clientY, target: ev.target };
   $('view').classList.add('dragging');
   $('view').setPointerCapture(ev.pointerId);
   const move = (e) => { view.x = e.clientX - start.x; view.y = e.clientY - start.y; applyTransform(); };
-  const up = () => {
+  const up = (e) => {
     $('view').classList.remove('dragging');
     $('view').removeEventListener('pointermove', move);
     $('view').removeEventListener('pointerup', up);
+    // Hardly moved: a click, which selects the cell under the pointer.
+    if (Math.hypot(e.clientX - down.x, e.clientY - down.y) < 4) clickAt(down.target);
   };
   $('view').addEventListener('pointermove', move);
   $('view').addEventListener('pointerup', up);
 });
+// ---- Selection and cell details -------------------------------------------
+// netlistsvg gives every cell group the id "cell_<Yosys cell name>". A click
+// (a press without dragging) selects the cell under the pointer and shows
+// its type, parameters and connections; LUTs also show their function as a
+// KV map (up to 4 variables) or a truth table.
+const sel = { id: null, info: null };
+let lutView = 'kv';
+try { lutView = localStorage.getItem('vhdl-schematic-lutview') || 'kv'; } catch (e) { /* no storage */ }
+
+const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+
+// Bit number -> signal name (acc[2]), preferring names that are not hidden.
+function signalNames(module) {
+  const names = new Map();
+  for (const [name, n] of Object.entries(module.netnames || {})) {
+    const hidden = !!n.hide_name;
+    n.bits.forEach((b, i) => {
+      if (typeof b !== 'number') return;
+      const idx = n.upto ? (n.offset || 0) + n.bits.length - 1 - i : (n.offset || 0) + i;
+      const label = n.bits.length > 1 ? `${name}[${idx}]` : name;
+      const prev = names.get(b);
+      if (!prev || (prev.hidden && !hidden) || (prev.hidden === hidden && label.length < prev.label.length)) {
+        names.set(b, { label, hidden });
+      }
+    });
+  }
+  return names;
+}
+function bitText(names, b) {
+  if (typeof b === 'string') return `'${b}'`;
+  const n = names.get(b);
+  if (!n) return `net ${b}`;
+  return n.hidden ? `net ${b}` : n.label;
+}
+function bitsText(names, bits) {
+  const all = bits.map((b) => bitText(names, b));
+  // Nets without a visible name: say so instead of listing net numbers.
+  if (all.every((t) => t.startsWith('net '))) return `internal (${all.length} bit${all.length > 1 ? 's' : ''})`;
+  // name[3] name[2] ... -> name[3:0]
+  const m = all.map((t) => /^(.*)\[(\d+)\]$/.exec(t));
+  if (all.length > 1 && m.every((x) => x && x[1] === m[0][1])) {
+    const idx = m.map((x) => Number(x[2]));
+    const asc = idx.every((v, i) => i === 0 || v === idx[i - 1] + 1);
+    if (asc) return `${m[0][1]}[${idx[idx.length - 1]}:${idx[0]}]`;
+  }
+  return all.length > 8 ? `${all.slice(0, 8).join(', ')}, … (${all.length} bits)` : all.join(', ');
+}
+
+// Parameter values: Yosys writes bit vectors as binary strings.
+function paramText(name, v) {
+  if (typeof v !== 'string' || !/^[01xz]+$/.test(v)) return String(v).trim();
+  if (/[xz]/.test(v)) return `${v.length}'b${v}`;
+  if (v.length <= 32 && !/INIT/i.test(name)) return String(parseInt(v, 2));
+  let hex = '';
+  for (let i = v.length; i > 0; i -= 4) hex = parseInt(v.slice(Math.max(0, i - 4), i), 2).toString(16) + hex;
+  return `${v.length}'h${hex}`;
+}
+
+// LUT function. All supported LUTs index their table with the inputs in
+// pin order, first pin (I0 or A) as the lowest bit (as their simulation
+// models in Yosys's cells_sim.v do). Returns null for other cells.
+const LUT_PIN = /^(I[0-9]|[A-D])$/;
+function pinOrder(a, b) { return a.localeCompare(b, 'en', { numeric: true }); }
+function initBits(v, size) {
+  if (typeof v !== 'string') return null;
+  const t = v.trim();
+  let bits;
+  if (/^[01xz]+$/.test(t)) bits = [...t].reverse().map((c) => (c === '1' ? 1 : c === '0' ? 0 : null));
+  else if (/^0x[0-9a-f]+$/i.test(t)) {
+    bits = [];
+    for (const d of [...t.slice(2)].reverse()) {
+      const n = parseInt(d, 16);
+      for (let k = 0; k < 4; k++) bits.push((n >> k) & 1);
+    }
+  } else return null;
+  if (bits.length < size) return null;
+  return bits.slice(0, size);
+}
+function decodeLut(cell, names) {
+  if (!/LUT/.test(cell.type) || /LUT6_2|L2T|CFGLUT/.test(cell.type)) return null;
+  const key = ['LUT_INIT', 'INIT'].find((k) => cell.parameters && k in cell.parameters);
+  if (!key) return null;
+  const dirs = cell.port_directions || {};
+  const pins = Object.keys(cell.connections).filter((p) => LUT_PIN.test(p) && dirs[p] !== 'output').sort(pinOrder);
+  const outPin = Object.keys(cell.connections).find((p) => dirs[p] === 'output' || /^(O|Z|F)$/.test(p));
+  const bits = initBits(cell.parameters[key], 2 ** pins.length);
+  if (!pins.length || !bits || !outPin) return null;
+  const inputs = pins.map((pin, i) => {
+    const b = cell.connections[pin][0];
+    const constant = b === '1' ? 1 : (b === '0' || b === 'x' || b === 'z') ? 0 : null;
+    return { pin, index: i, constant, signal: constant === null ? bitText(names, b) : `'${b}'` };
+  });
+  const vars = inputs.filter((x) => x.constant === null);
+  const table = [];
+  for (let m = 0; m < 2 ** vars.length; m++) {
+    let idx = 0;
+    for (const x of inputs) if (x.constant) idx |= 1 << x.index;
+    vars.forEach((v, j) => { if ((m >> j) & 1) idx |= 1 << v.index; });
+    table.push(bits[idx]);
+  }
+  return {
+    key, init: cell.parameters[key], inputs, vars, table,
+    output: { pin: outPin, signal: bitText(names, cell.connections[outPin][0]) },
+  };
+}
+
+const gray = (k) => (k === 0 ? [0] : k === 1 ? [0, 1] : [0, 1, 3, 2]);
+const val = (b) => (b === null ? 'x' : String(b));
+function varName(v) { return v.signal.startsWith('net ') ? v.pin : v.signal; }
+
+// KV map: column variables are the low ones (v1 v0), rows the high ones.
+function kvHtml(f) {
+  const k = f.vars.length;
+  const cv = f.vars.slice(0, Math.min(2, k));
+  const rv = f.vars.slice(cv.length);
+  const cols = gray(cv.length);
+  const rows = gray(rv.length);
+  const code = (n, w) => n.toString(2).padStart(w, '0');
+  const cHead = cv.slice().reverse().map(varName).join(' ');
+  const rHead = rv.slice().reverse().map(varName).join(' ');
+  let h = '<table class="func kv"><tr>'
+    + `<th class="axis">${esc(rHead)}${rHead ? ' \\ ' : ''}${esc(cHead)}</th>`
+    + cols.map((c) => `<th>${code(c, cv.length)}</th>`).join('') + '</tr>';
+  for (const r of rows) {
+    h += `<tr><th>${rv.length ? code(r, rv.length) : ''}</th>`;
+    for (const c of cols) {
+      const v = f.table[(r << cv.length) | c];
+      h += `<td class="${v === 1 ? 'one' : ''}">${val(v)}</td>`;
+    }
+    h += '</tr>';
+  }
+  return `${h}</table>`;
+}
+
+function ttHtml(f) {
+  const vs = f.vars.slice().reverse();
+  let h = '<table class="func tt"><tr>'
+    + vs.map((v) => `<th class="axis">${esc(varName(v))}</th>`).join('')
+    + `<th class="axis">${esc(f.output.signal.startsWith('net ') ? f.output.pin : f.output.signal)}</th></tr>`;
+  f.table.forEach((v, m) => {
+    // Variable j of f.vars is bit j of the row number m.
+    h += '<tr>' + vs.map((x) => `<td>${(m >> f.vars.indexOf(x)) & 1}</td>`).join('')
+      + `<td class="${v === 1 ? 'one' : ''}">${val(v)}</td></tr>`;
+  });
+  return `${h}</table>`;
+}
+
+function lutHtml(f) {
+  const k = f.vars.length;
+  const useKv = lutView === 'kv' && k >= 1 && k <= 4;
+  const notes = [];
+  for (const x of f.inputs) {
+    if (x.constant !== null) notes.push(`${x.pin} = ${x.signal} (constant, left out)`);
+    else if (x.signal.startsWith('net ')) notes.push(`${x.pin} = ${x.signal} (internal)`);
+    else notes.push(`${x.pin} = ${x.signal}`);
+  }
+  notes.push(`${f.output.pin} = ${f.output.signal}`);
+  let h = `<h4>Function (${esc(f.key)} = ${esc(paramText(f.key, f.init))})</h4>`;
+  if (k === 0) return `${h}<p>${esc(f.output.pin)} = ${val(f.table[0])} (all inputs constant)</p>`;
+  h += '<div class="lutview"><button data-view="kv" class="' + (lutView === 'kv' ? 'on' : '') + '">KV map</button> '
+    + '<button data-view="tt" class="' + (lutView === 'tt' ? 'on' : '') + '">truth table</button></div>';
+  h += useKv ? kvHtml(f) : ttHtml(f);
+  if (lutView === 'kv' && k > 4) h += '<p class="note">KV maps up to 4 variables: truth table shown.</p>';
+  h += `<p class="note">${notes.map(esc).join('<br>')}</p>`;
+  return h;
+}
+
+function cellInfo(name) {
+  const d = state.drawn;
+  if (!d) return null;
+  const module = d.netlist.modules[d.top];
+  const names = signalNames(module);
+  const cell = module.cells?.[name];
+  if (cell) return { name, cell, names, lut: decodeLut(cell, names) };
+  const port = module.ports?.[name];
+  if (port) return { name, port, names };
+  return null;
+}
+
+function showDetails(info) {
+  const { name, names } = info;
+  let h = '';
+  if (info.port) {
+    $('d-title').textContent = `${info.port.direction} port ${name}`;
+    h += `<table class="props"><tr><td>width</td><td>${info.port.bits.length}</td></tr></table>`;
+  } else {
+    const c = info.cell;
+    $('d-title').textContent = c.type.replace(/^\$/, '$');
+    h += `<table class="props"><tr><td>cell</td><td>${esc(name)}</td></tr>`;
+    for (const [p, v] of Object.entries(c.parameters || {})) h += `<tr><td>${esc(p)}</td><td>${esc(paramText(p, v))}</td></tr>`;
+    h += '</table><h4>Connections</h4><table class="props">';
+    for (const [pin, bits] of Object.entries(c.connections || {})) {
+      const dir = c.port_directions?.[pin];
+      h += `<tr><td>${esc(pin)}${dir ? ` (${dir === 'input' ? 'in' : dir === 'output' ? 'out' : dir})` : ''}</td><td>${esc(bitsText(names, bits))}</td></tr>`;
+    }
+    h += '</table>';
+    if (info.lut) h += lutHtml(info.lut);
+    else if (/LUT6_2|L2T|CFGLUT/.test(c.type)) h += '<p class="note">The function of this LUT type is not decoded yet.</p>';
+  }
+  $('d-body').innerHTML = h;
+  $('details').hidden = false;
+  for (const b of $('d-body').querySelectorAll('.lutview button')) {
+    b.onclick = () => {
+      lutView = b.dataset.view;
+      try { localStorage.setItem('vhdl-schematic-lutview', lutView); } catch (e) { /* no storage */ }
+      showDetails(info);
+    };
+  }
+}
+
+function select(el) {
+  for (const g of $('view').querySelectorAll('g.selected')) g.classList.remove('selected');
+  sel.id = null;
+  sel.info = null;
+  if (!el) { $('details').hidden = true; return; }
+  const info = cellInfo(el.id.slice('cell_'.length));
+  if (!info) { $('details').hidden = true; return; }
+  el.classList.add('selected');
+  sel.id = el.id;
+  sel.info = info;
+  showDetails(info);
+}
+function clickAt(target) {
+  const el = target instanceof Element ? target.closest('g[id^="cell_"]') : null;
+  select(el && $('view').contains(el) ? el : null);
+}
+$('d-close').onclick = () => select(null);
+document.addEventListener('keydown', (ev) => { if (ev.key === 'Escape' && !$('details').hidden) select(null); });
+state.select = (name) => {
+  const el = [...$('view').querySelectorAll('g[id^="cell_"]')].find((g) => g.id === `cell_${name}`);
+  select(el || null);
+  return sel.info;
+};
+state.selection = () => sel.info;
+state.lutTable = () => sel.info?.lut || null;
+// For tests: every LUT-like cell of the drawn netlist and whether it decodes.
+state.luts = () => {
+  const d = state.drawn;
+  if (!d) return [];
+  const module = d.netlist.modules[d.top];
+  const names = signalNames(module);
+  return Object.entries(module.cells || {}).filter(([, c]) => /LUT|L2T/.test(c.type))
+    .map(([n, c]) => ({ name: n, type: c.type, decoded: !!decodeLut(c, names) }));
+};
+
 $('zoom-in').onclick = () => zoom(1.25);
 $('zoom-out').onclick = () => zoom(1 / 1.25);
 $('fit').onclick = fit;
@@ -228,11 +476,20 @@ async function draw(json, keepView) {
     }
   }
   // render() logs layout errors and then resolves without a result.
-  const svgText = await netlistsvg.render(currentSkin(), { modules: { [topName]: topModule } });
+  // netlistsvg changes the netlist it draws (constants become nets of its
+  // own): it gets a copy, the details panel keeps the original.
+  const rendered = await netlistsvg.render(currentSkin(), structuredClone({ modules: { [topName]: topModule } }));
+  // The skin's aliases (primitive names per template) are copied into every
+  // cell: not needed in the drawing.
+  const svgText = typeof rendered === 'string' ? rendered.replace(/<s:alias\b[^>]*\/>\s*/g, '') : rendered;
   if (typeof svgText !== 'string') throw new Error('netlistsvg could not lay out this netlist (see the browser console)');
   const drawMs = performance.now() - t1;
   $('view').innerHTML = svgText;
   view.svg = $('view').querySelector('svg');
+  state.drawn = { netlist, top: topName };
+  // Keep the selection across a redraw (colour switch), else close it.
+  const again = keepView && sel.id ? [...$('view').querySelectorAll('g[id^="cell_"]')].find((g) => g.id === sel.id) : null;
+  select(again || null);
   if (keepView) applyTransform(); else fit();
   download('dl-svg', svgText, 'image/svg+xml');
   const cells = Object.keys(topModule.cells).length;

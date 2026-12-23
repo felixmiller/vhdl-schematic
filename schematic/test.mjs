@@ -139,6 +139,39 @@ if (!okFull || !okMin) failed++;
 console.log(`${okFull && okMin ? 'ok  ' : 'FAIL'} colour switch: full scheme ${okFull ? 'present' : 'MISSING'}, minimal after switch ${okMin ? 'present' : 'MISSING'}`);
 await page.evaluate(() => { document.getElementById('skin').value = 'colour'; });
 
+// Selection: a real click on the adder of the accumulator (RTL view).
+await page.evaluate(() => { document.getElementById('target').value = 'rtl'; });
+await run('select-rtl', { vhdl: accu, top: 'accu' });
+async function clickCell(pred) {
+  const box = await page.evaluate((src) => {
+    const p = new Function('c', `return ${src}`);
+    const d = window.schematic;
+    for (const g of document.querySelectorAll('#view g[id^="cell_"]')) {
+      const info = d.select(g.id.slice(5));
+      if (info && info.cell && p(info.cell)) {
+        d.select(null);
+        const r = g.getBoundingClientRect();
+        return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+      }
+    }
+    d.select(null);
+    return null;
+  }, pred);
+  if (box) await page.mouse.click(box.x, box.y);
+  return box;
+}
+await clickCell("c.type === '$add'");
+const selRtl = await page.evaluate(() => ({
+  open: !document.getElementById('details').hidden,
+  title: document.getElementById('d-title').textContent,
+  marked: document.querySelectorAll('#view g.selected').length,
+}));
+const okSel = selRtl.open && selRtl.title === '$add' && selRtl.marked === 1;
+if (!okSel) failed++;
+console.log(`${okSel ? 'ok  ' : 'FAIL'} select by click: panel ${selRtl.open ? 'open' : 'closed'}, title "${selRtl.title}", ${selRtl.marked} marked`);
+await page.screenshot({ path: path.join(shots, `${kind}-select-rtl.png`) });
+await page.keyboard.press('Escape');
+
 // FPGA targets: loaded on demand; from file:// the page must say why not.
 const targets = { ice40: 'SB_LUT4', ecp5: 'TRELLIS_FF', gowin: 'DFFRE', gatemate: 'CC_DFF', xilinx: 'FDRE' };
 if (page_url.startsWith('file:')) {
@@ -153,9 +186,43 @@ if (page_url.startsWith('file:')) {
     const r = await run(`target-${t}`, { vhdl: accu, top: 'accu' });
     const okPrim = r.svgText.includes(prim);
     if (!okPrim) failed++;
+    const luts = await page.evaluate(() => window.schematic.luts());
+    const undecoded = luts.filter((l) => !l.decoded).map((l) => l.type);
+    const okLuts = luts.length > 0 && undecoded.length === 0;
+    if (!okLuts) failed++;
+    console.log(`${okLuts ? 'ok  ' : 'FAIL'} ${t}: ${luts.length} LUTs, ${luts.length - undecoded.length} decoded${undecoded.length ? ` (not: ${[...new Set(undecoded)].join(' ')})` : ''}`);
     const extra = t === 'ice40' ? `, targets loaded in ${((await page.evaluate(() => window.schematic.targetsMs)) / 1000).toFixed(1)} s` : '';
     console.log(`${okPrim ? 'ok  ' : 'FAIL'} ${t}: ${prim} ${okPrim ? 'in' : 'NOT in'} the schematic${extra}`);
   }
+}
+if (!page_url.startsWith('file:')) {
+  // LUT function: y = (a and b) or c on iCE40, checked for every input.
+  await page.evaluate(() => { document.getElementById('target').value = 'ice40'; });
+  await run('lut', {
+    vhdl: `library ieee; use ieee.std_logic_1164.all;
+entity f is port (a, b, c : in std_logic; y : out std_logic); end;
+architecture rtl of f is begin y <= (a and b) or c; end;`, top: 'f',
+  });
+  await clickCell("/LUT/.test(c.type)");
+  const lut = await page.evaluate(() => window.schematic.lutTable());
+  let okLut = !!lut && lut.vars.length === 3;
+  if (okLut) {
+    const names = lut.vars.map((v) => v.signal);
+    for (let m = 0; m < 8; m++) {
+      const v = Object.fromEntries(names.map((n, j) => [n, (m >> j) & 1]));
+      if (lut.table[m] !== ((v.a & v.b) | v.c)) okLut = false;
+    }
+  }
+  const kvCells = await page.evaluate(() => document.querySelectorAll('#details table.kv td').length);
+  await page.screenshot({ path: path.join(shots, `${kind}-lut-kv.png`) });
+  await page.click('#details .lutview button[data-view="tt"]');
+  const ttRows = await page.evaluate(() => document.querySelectorAll('#details table.tt tr').length);
+  await page.screenshot({ path: path.join(shots, `${kind}-lut-tt.png`) });
+  await page.click('#details .lutview button[data-view="kv"]');
+  const ok = okLut && kvCells === 8 && ttRows === 9;
+  if (!ok) failed++;
+  console.log(`${ok ? 'ok  ' : 'FAIL'} LUT (a and b) or c: function ${okLut ? 'correct' : 'WRONG'}, `
+    + `KV ${kvCells} cells, truth table ${ttRows - 1} rows, inputs ${lut ? lut.vars.map((v) => `${v.pin}=${v.signal}`).join(' ') : '-'}`);
 }
 await page.evaluate(() => { document.getElementById('target').value = 'rtl'; });
 await browser.close();
