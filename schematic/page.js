@@ -13,6 +13,7 @@ window.schematic = state;
 function setStatus(text, error = false) {
   $('status').textContent = text;
   $('status').classList.toggle('error', error);
+  $('status').classList.remove('jump');
   // Work in progress ("synthesizing…" and the like): spinner.
   $('status').classList.toggle('busy', !error && text.endsWith('…'));
 }
@@ -822,6 +823,7 @@ async function show() {
   state.messages = VhdlEditor.parseMessages(`${r.stdout || ''}${r.stderr || ''}`, 'design.vhd');
   VhdlEditor.showMessages(editor, state.messages);
   const firstError = state.messages.find((m) => m.severity === 'error');
+  state.jump = firstError ? { tab: 'design', msg: firstError } : null;
   const result = { status: r.status, yosysMs: tYosys, error: r.error, svg: null };
   state.last = result;
   state.runs++;
@@ -836,6 +838,7 @@ async function show() {
     return result;
   }
   try {
+    showPane('schematic');
     const d = await draw(json, false);
     download('dl-json', json, 'application/json');
     state.netlistJson = json;
@@ -855,9 +858,213 @@ $('run').onclick = show;
 state.show = show;
 // A failure in the status line: click to go to the first error.
 $('status').onclick = () => {
-  const m = (state.messages || []).find((x) => x.severity === 'error');
-  if (m && $('status').classList.contains('jump')) VhdlEditor.jumpTo(editor, m);
+  const j = state.jump;
+  if (!j || !$('status').classList.contains('jump')) return;
+  showTab(j.tab);
+  VhdlEditor.jumpTo(j.tab === 'design' ? editor : tbEditor, j.msg);
 };
+
+// Right side: schematic or waveforms.
+function showPane(name) {
+  const wave = name === 'wave';
+  $('view').hidden = wave;
+  $('schematic-tools').hidden = wave;
+  $('wave').hidden = !wave;
+  $('wave-tools').hidden = !wave;
+  if (wave) $('details').hidden = true;
+  else if (sel.info) $('details').hidden = false;
+  $('pane-schematic').classList.toggle('on', !wave);
+  $('pane-wave').classList.toggle('on', wave);
+}
+$('pane-schematic').onclick = () => showPane('schematic');
+$('pane-wave').onclick = () => showPane('wave');
+
+// Simulation: GHDL for the browser (emscripten build of the same GHDL,
+// --interp) in a worker of its own, loaded on first use from sim/ next to
+// the page. A run analyses design.vhd and testbench.vhd, then elaborates
+// and runs the testbench's last entity with FST output (the interpreter
+// writes no VCD or GHW). A run that takes too long ends the worker.
+state.simTimeoutMs = 30000;
+let simAssets = null;
+let sim = null;
+async function loadSim() {
+  if (!simAssets) {
+    if (location.protocol === 'file:') {
+      throw new Error('the simulator is a separate file that the browser does not load '
+        + 'for a page opened from disk: use the hosted page or any web server');
+    }
+    const [glue, wasm, code, data] = await Promise.all([fetchGz('sim/ghdl-sim.js.gz'),
+      fetchGz('sim/ghdl-sim.wasm.gz', 'the simulator'), unpack('simworker-b64'), unpack('data-tar-b64')]);
+    simAssets = { glue, wasm, code, data };
+  }
+  if (!sim) {
+    const url = URL.createObjectURL(new Blob([simAssets.glue, '\n', simAssets.code], { type: 'text/javascript' }));
+    const s = { worker: new Worker(url), pending: new Map(), nextId: 1 };
+    s.worker.onmessage = (ev) => {
+      const done = s.pending.get(ev.data.id);
+      s.pending.delete(ev.data.id);
+      if (done) done(ev.data);
+    };
+    sim = s;
+    const r = await simRequest({ type: 'init', wasm: simAssets.wasm.slice(0), data: simAssets.data.slice(0) });
+    if (r.error) { sim = null; throw new Error(r.error); }
+  }
+}
+function simRequest(msg, timeoutMs = 0) {
+  const s = sim;
+  const id = s.nextId++;
+  return new Promise((resolve, reject) => {
+    let timer = null;
+    s.pending.set(id, (r) => { clearTimeout(timer); resolve(r); });
+    if (timeoutMs) {
+      timer = setTimeout(() => {
+        s.worker.terminate();
+        if (sim === s) sim = null;
+        reject(new Error(`stopped after ${timeoutMs / 1000} s`));
+      }, timeoutMs);
+    }
+    s.worker.postMessage({ ...msg, id });
+  });
+}
+
+const STOP_TIME = /^\d+(\.\d+)?(fs|ps|ns|us|ms|sec)$/;
+async function simulate() {
+  if (!state.ready || $('simulate').disabled) return null;
+  const result = { status: null, error: null, wave: null };
+  const fail = (text, extra = {}) => {
+    setStatus(text, true);
+    Object.assign(result, { error: text }, extra);
+    state.lastSim = result;
+    $('simulate').disabled = false;
+    $('run').disabled = false;
+    return result;
+  };
+  $('simulate').disabled = true;
+  $('run').disabled = true;
+  const tb = VhdlEditor.getText(tbEditor);
+  const entities = [...tb.matchAll(/^\s*entity\s+(\w+)\s+is\b/gim)];
+  if (!entities.length) return fail('the testbench needs an entity (the last one in testbench.vhd is simulated)');
+  const top = entities[entities.length - 1][1];
+  const stop = $('stop').value.replace(/\s+/g, '');
+  if (stop && !STOP_TIME.test(stop)) return fail(`stop time "${$('stop').value}": a number and fs, ps, ns, us, ms or sec`);
+  try {
+    setStatus('loading the simulator…');
+    await loadSim();
+  } catch (e) {
+    return fail(`cannot load the simulator: ${e.message}`);
+  }
+  const opts = [`--std=${$('std').value}`, ...($('synopsys').checked ? ['-fsynopsys'] : [])];
+  const enc = new TextEncoder();
+  const files = { 'design.vhd': enc.encode(getCode()), 'testbench.vhd': enc.encode(tb) };
+  const t0 = performance.now();
+  // Time resolution: the coarsest the design's time values allow (ns for
+  // typical testbenches), so the waveform's time axis is in that unit too.
+  const runArgs = ['--elab-run', ...opts, '--time-resolution=auto', top, '--fst=wave.fst',
+    ...(stop ? [`--stop-time=${stop}`] : [])];
+  $('script').textContent = `ghdl -a ${opts.join(' ')} design.vhd testbench.vhd\nghdl ${runArgs.join(' ')}`;
+  let log = '';
+  let a;
+  let r = null;
+  try {
+    setStatus('analysing…');
+    a = await simRequest({ type: 'run', args: ['-a', ...opts, 'design.vhd', 'testbench.vhd'], files }, state.simTimeoutMs);
+    log += a.output + (a.error ? `\n${a.error}` : '');
+    if (a.status === 0) {
+      setStatus('simulating…');
+      r = await simRequest({ type: 'run', args: runArgs, files: a.files }, state.simTimeoutMs);
+      log += (log ? '\n' : '') + r.output + (r.error ? `\n${r.error}` : '');
+    }
+  } catch (e) {
+    $('log').textContent = log;
+    return fail(`simulation ${e.message}: set a stop time, or end the testbench with std.env.finish`, { timeout: true });
+  }
+  const ms = performance.now() - t0;
+  $('log').textContent = log;
+  // Messages of GHDL and of the testbench (report, assert) as marks.
+  const dm = VhdlEditor.parseMessages(log, 'design.vhd');
+  const tm = VhdlEditor.parseMessages(log, 'testbench.vhd');
+  VhdlEditor.showMessages(editor, dm);
+  VhdlEditor.showMessages(tbEditor, tm);
+  const firstError = dm.find((m) => m.severity === 'error') || tm.find((m) => m.severity === 'error');
+  state.jump = firstError ? { tab: dm.includes(firstError) ? 'design' : 'testbench', msg: firstError } : null;
+  const reports = tm.filter((m) => m.time !== undefined).length + dm.filter((m) => m.time !== undefined).length;
+  const errors = [...dm, ...tm].filter((m) => m.severity === 'error').length;
+  const stage = a.status !== 0 ? 'analysis' : 'simulation';
+  const status = a.status !== 0 ? a.status : r.status;
+  const wave = r?.files?.['wave.fst'];
+  Object.assign(result, { status, stage, ms, reports, errors, top, log });
+  if (status !== 0 && !(wave && wave.length)) {
+    const line = log.split('\n').find((l) => /error|failure/i.test(l)) || `exit ${status}`;
+    $('logbox').open = true;
+    const res = fail(`${stage} failed: ${line.trim()}`);
+    if (firstError) $('status').classList.add('jump');
+    return res;
+  }
+  const end = /simulation (?:finished|stopped)[^@\n]*@(\S+)/.exec(log);
+  setStatus(`simulated${end ? ` to ${end[1]}` : ''} in ${(ms / 1000).toFixed(2)} s`
+    + (reports ? `, ${reports} report${reports > 1 ? 's' : ''}` : '')
+    + (errors ? `, ${errors} error${errors > 1 ? 's' : ''} (marked in the editor)` : ''), errors > 0);
+  if (firstError) $('status').classList.add('jump');
+  result.wave = wave;
+  state.wave = wave;
+  download('dl-fst', wave, 'application/octet-stream');
+  $('wave-info').textContent = `${top}${end ? `, 0 to ${end[1]}` : ''}`;
+  state.lastSim = result;
+  $('simulate').disabled = false;
+  $('run').disabled = false;
+  showPane('wave');
+  state.surferShown = showWave(wave, top).catch((e) => {
+    $('wave-hint').textContent = `The waveform viewer did not start (${e.message}); the FST file is in the toolbar.`;
+    throw e;
+  });
+  return result;
+}
+$('simulate').onclick = simulate;
+state.simulate = simulate;
+
+// Waveform viewer: Surfer's web build in an iframe (surfer/index.html next
+// to the page), loaded on first use; it gets the FST data and the commands
+// to show the testbench's signals.
+let surferFrame = null;
+const SURFER_START_MS = 60000;
+function loadSurfer() {
+  if (!surferFrame) {
+    surferFrame = new Promise((resolve, reject) => {
+      const f = document.createElement('iframe');
+      f.title = 'waveform viewer (Surfer)';
+      // Without an answer (e.g. a script the server did not deliver) give up.
+      const timer = setTimeout(() => reject(new Error('no answer from surfer/index.html')), SURFER_START_MS);
+      const onMessage = (ev) => {
+        if (ev.source !== f.contentWindow) return;
+        clearTimeout(timer);
+        window.removeEventListener('message', onMessage);
+        if (ev.data?.type === 'surfer-ready') resolve(f);
+        else reject(new Error(ev.data?.error || 'Surfer did not start'));
+      };
+      window.addEventListener('message', onMessage);
+      f.src = 'surfer/index.html';
+      $('wave').append(f);
+    }).catch((e) => {
+      $('wave').querySelector('iframe')?.remove();
+      surferFrame = null;
+      throw e;
+    });
+  }
+  return surferFrame;
+}
+// The same testbench again keeps the signals shown (also those added by
+// hand); a new one shows the signals of its top level.
+let waveTop = null;
+async function showWave(data, top) {
+  const f = await loadSurfer();
+  $('wave-hint').hidden = true;
+  const keep = top === waveTop;
+  waveTop = top;
+  f.contentWindow.postMessage({
+    type: 'load', data, keep, commands: keep ? 'zoom_fit\n' : `scope_add ${top}\nzoom_fit\n`,
+  }, location.origin);
+  return true;
+}
 
 $('sources').onclick = async (ev) => {
   ev.preventDefault();
@@ -871,8 +1078,23 @@ $('sources').onclick = async (ev) => {
   a.click();
 };
 
-// The editor (CodeMirror, bundled by build.sh as the global VhdlEditor).
+// The editors (CodeMirror, bundled by build.sh as the global VhdlEditor):
+// the design (schematic and simulation) and the testbench (simulation).
 let editor = null;
+let tbEditor = null;
+function showTab(name) {
+  const tb = name === 'testbench';
+  $('vhdl').hidden = tb;
+  $('tb').hidden = !tb;
+  $('tab-design').classList.toggle('on', !tb);
+  $('tab-tb').classList.toggle('on', tb);
+  (tb ? tbEditor : editor)?.requestMeasure();
+}
+$('tab-design').onclick = () => showTab('design');
+$('tab-tb').onclick = () => showTab('testbench');
+state.setTestbench = (text) => VhdlEditor.setText(tbEditor, text);
+state.getTestbench = () => VhdlEditor.getText(tbEditor);
+state.showTab = showTab;
 function getCode() { return VhdlEditor.getText(editor); }
 state.getCode = () => getCode();
 state.setCode = (text) => VhdlEditor.setText(editor, text);
@@ -884,6 +1106,7 @@ $('example').onchange = () => {
   const ex = EXAMPLES[Number($('example').value)];
   if (!ex) return;
   VhdlEditor.setText(editor, ex.text);
+  VhdlEditor.setText(tbEditor, ex.tb || '');
   $('top').value = '';
   if (state.ready && !$('run').disabled) state.exampleRun = show();
 };
@@ -893,6 +1116,7 @@ async function init() {
   try {
     await loadScript('editor-b64');
     editor = VhdlEditor.create($('vhdl'), EXAMPLES[0].text, () => { if (state.ready) show(); });
+    tbEditor = VhdlEditor.create($('tb'), EXAMPLES[0].tb || '', () => { if (state.ready) simulate(); });
   } catch (e) {
     setStatus(`cannot start the editor: ${e}`, true);
     return;
@@ -916,6 +1140,7 @@ async function init() {
     state.loadMs = performance.now() - t0;
     state.ready = true;
     $('run').disabled = false;
+    $('simulate').disabled = false;
     setStatus(`ready (loaded in ${(state.loadMs / 1000).toFixed(1)} s)`);
   } catch (e) {
     setStatus(`cannot start: ${e}. This needs a browser with WebAssembly exception handling (exnref).`, true);

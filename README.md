@@ -15,7 +15,17 @@ added after `proc`.
 
 An example menu loads typical designs (counter, multiplexer, 7-segment
 decoder, ripple-carry adder, ALU, shift register, state machine,
-accumulator) from [`schematic/examples/`](schematic/examples/).
+accumulator) with a testbench each from
+[`schematic/examples/`](schematic/examples/).
+
+The testbench tab and "Simulate" run the design with GHDL's interpreter
+(GHDL compiled to WebAssembly with emscripten, in its own worker). Reports
+and failed assertions are marked in the editors; the waveforms (FST, the
+format GHDL's interpreter writes) appear in
+[Surfer](https://surfer-project.org/) next to the schematic and can be
+downloaded. Simulator (1.5 MB) and Surfer (4.4 MB) are loaded on first use
+from `docs/sim/` and `docs/surfer/`, so they need the hosted page or a web
+server.
 
 A target selector also shows the design after synthesis:
 

@@ -891,3 +891,57 @@ opt_clean; stat -liberty L` (the log ends with the chip area).
   CMOS counter on gate symbols with wires, the SKY130 counter with wires
   and an a21oi_1 cell's function and a dfxtp_1's description in the panel.
   21 of 21 from disk, 70 of 70 over HTTP, Chrome 156 and Firefox 146.
+
+## Simulation and waveforms (2026-12-23)
+
+Part 1's GHDL (emscripten, `--interp`) relinked for the browser:
+`scripts/wasm-build.sh link_web` (same objects; `-sMODULARIZE=1
+-sEXPORT_NAME=GhdlModule -sENVIRONMENT=web,worker,node -sINVOKE_RUN=0
+-sFORCE_FILESYSTEM=1 -sEXPORTED_RUNTIME_METHODS=FS,callMain,ENV -O2`, no
+NODERAWFS): `build/wasm/web/ghdl-web.{js,wasm}`, 4.2 MB, 1.47 MB gzipped
+(`docs/sim/ghdl-sim.*.gz`). The runtime exits after main: one instance per
+command from the module compiled once (`instantiateWasm`). GHDL_PREFIX via
+`ENV`; the VHDL libraries are the page's (data tar of the WASI build, same
+GHDL sources).
+
+- GHDL's interpreter writes only FST: `--vcd` and `--wave` (GHW) are
+  "unknown run option" with `--interp`, natively too (they belong to the
+  compiled back ends). Surfer reads FST, including VHDL enumerations
+  (state names of the state machine example are shown).
+- `--time-resolution=auto` (an elaboration option, before the unit name):
+  the coarsest resolution the design's time values allow, so the FST
+  timescale is ns for the examples instead of fs. Surfer takes its display
+  unit from the file on load (a `SetTimeUnit` before loading is
+  overwritten).
+- Page: tabs design.vhd / testbench.vhd (second CodeMirror view); the
+  example menu fills both (`NN-name.tb.vhd` next to each example, all with
+  asserts and `std.env.finish`). "Simulate" (or Ctrl+Enter in the
+  testbench): `ghdl -a` of both files, then `ghdl --elab-run
+  --time-resolution=auto TOP --fst=wave.fst --stop-time=T` with the last
+  entity of the testbench; report/assert messages
+  (`FILE:LINE:COL:@TIME:(report note): ...`) become editor marks; a run
+  longer than 30 s terminates the worker (next run starts a new one).
+  `sim-worker.js` is embedded; the emscripten glue and wasm come from
+  `sim/` on first use.
+- Surfer 0.7.0 web build: no release artifact (CI's pages_build artifact
+  expires after an hour), so built here: `docker/surfer.Dockerfile`
+  (rust:1.95, wasm32 target, trunk 0.21.14), `scripts/surfer-web-build.sh`
+  on `ext/surfer` (tag v0.7.0, commit bd749b1), thin LTO instead of fat
+  (memory cap 3.5 GB). 12.4 MB wasm, 4.4 MB gzipped. cargo-about writes the
+  dependencies' licence notices (`THIRD-PARTY-LICENSES.html`). Licence
+  EUPL-1.2.
+- `docs/surfer/index.html` is `schematic/surfer.html`, not Surfer's page (no
+  service worker, no visitor counter): loads `surfer_bg.wasm.gz` itself and
+  takes `{type: 'load', data, keep, commands}` by postMessage, sent as
+  Surfer messages `LoadFromData` (Clear, or KeepAvailable for the same
+  testbench again, so signals added by hand stay) and
+  `LoadCommandFromData` (`scope_add TOP`, `zoom_fit`; batch commands wait
+  until the file is loaded). The message API is marked unstable by Surfer.
+- Module scripts need a JavaScript MIME type: the test server now sends
+  content types (GitHub Pages does).
+- Test: from disk the page explains that simulation needs a web server;
+  over HTTP all eight example testbenches pass (0.1 to 0.5 s), Surfer
+  starts and gets the waveform, a failing assertion is counted and marked,
+  an analysis error in the testbench is reported, an endless testbench is
+  stopped (4 s limit in the test) and the next run works. 22 of 22 from
+  disk, 82 of 82 over HTTP, Chrome 156 and Firefox 146.

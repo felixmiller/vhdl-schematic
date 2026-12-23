@@ -5,7 +5,8 @@ Usage: assemble.py PAGE.html PAGE.js BUILD_DIR OUT.html EXAMPLES_DIR
 Each embedded file becomes <script type="application/octet-stream" id=...>
 with base64 text (never parsed as script, safe inside HTML). The VHDL
 examples (EXAMPLES_DIR/*.vhd, in file name order; first comment line =
-title) become a JSON list in <script type="application/json">.
+title; NAME.tb.vhd next to NAME.vhd is its testbench) become a JSON list
+in <script type="application/json">.
 """
 import base64
 import glob
@@ -17,6 +18,7 @@ page_html, page_js, build, out, examples_dir = sys.argv[1:6]
 
 EMBED = [
     ("worker-b64", "worker.js.gz"),
+    ("simworker-b64", "sim-worker.js.gz"),
     ("editor-b64", "editor.js.gz"),
     ("elk-b64", "elk.js.gz"),
     ("netlistsvg-b64", "netlistsvg.js.gz"),
@@ -49,12 +51,18 @@ embedded = "\n".join(
 )
 examples = []
 for path in sorted(glob.glob(os.path.join(examples_dir, "*.vhd"))):
+    if path.endswith(".tb.vhd"):
+        continue
     with open(path, encoding="utf-8") as f:
         text = f.read()
+    tb = ""
+    if os.path.exists(path[:-4] + ".tb.vhd"):
+        with open(path[:-4] + ".tb.vhd", encoding="utf-8") as f:
+            tb = f.read()
     first = text.splitlines()[0] if text else ""
     if not first.startswith("--"):
         sys.exit(f"{path}: the first line must be a comment with the title")
-    examples.append({"name": os.path.basename(path)[:-4], "title": first[2:].strip(), "text": text})
+    examples.append({"name": os.path.basename(path)[:-4], "title": first[2:].strip(), "text": text, "tb": tb})
 if not examples:
     sys.exit(f"no examples in {examples_dir}")
 # Inside a script element: no "<" at all (</script>, <!--), JSON escapes it.

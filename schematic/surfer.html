@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Surfer (vhdl-schematic)</title>
+<!-- Host page for Surfer's web build (EUPL-1.2, https://gitlab.com/surfer-project/surfer),
+     shown in an iframe by vhdl-schematic. Replaces Surfer's own index.html (no service
+     worker, no counter). The parent sends {type: 'load', data: Uint8Array, keep: boolean,
+     commands: string}: the waveform (any format Surfer reads), whether to keep the shown
+     signals that it still has, and Surfer commands to run after loading. -->
+<style>
+  html, body { overflow: hidden; margin: 0; padding: 0; height: 100%; width: 100%; background: #909090; }
+  canvas { display: block; position: absolute; top: 0; left: 0; width: 100%; height: 100%; }
+  #msg { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+         font: 15px system-ui, sans-serif; color: #fff; }
+</style>
+</head>
+<body>
+<canvas id="the_canvas_id"></canvas>
+<div id="msg">loading the waveform viewer…</div>
+<script>
+  window.on_surfer_error = (m) => { document.getElementById('msg').textContent = `Surfer stopped: ${m}`; };
+  window.surfer_notify_host = () => {}; // used by Surfer's VS Code integration
+</script>
+<script type="module">
+  import init, { inject_message } from './surfer.js';
+
+  async function wasmBytes() {
+    const resp = await fetch('surfer_bg.wasm.gz');
+    if (!resp.ok) throw new Error(`surfer_bg.wasm.gz: HTTP ${resp.status}`);
+    const buf = new Uint8Array(await resp.arrayBuffer());
+    // A server may already have removed the gzip layer.
+    if (buf[0] !== 0x1f || buf[1] !== 0x8b) return buf;
+    return new Uint8Array(await new Response(new Blob([buf]).stream()
+      .pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
+  }
+
+  const send = (m) => inject_message(JSON.stringify(m));
+  try {
+    await init({ module_or_path: await wasmBytes() });
+    document.getElementById('msg').remove();
+    window.inject_message = inject_message; // as in Surfer's own page
+    window.addEventListener('message', (ev) => {
+      if (ev.origin !== location.origin || ev.data?.type !== 'load') return;
+      send({ LoadFromData: [Array.from(ev.data.data), ev.data.keep ? 'KeepAvailable' : 'Clear'] });
+      if (ev.data.commands) send({ LoadCommandFromData: Array.from(new TextEncoder().encode(ev.data.commands)) });
+    });
+    parent.postMessage({ type: 'surfer-ready' }, location.origin);
+  } catch (e) {
+    document.getElementById('msg').textContent = `cannot start the waveform viewer: ${e.message}`;
+    parent.postMessage({ type: 'surfer-error', error: String(e) }, location.origin);
+  }
+</script>
+</body>
+</html>

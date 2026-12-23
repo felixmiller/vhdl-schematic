@@ -31,7 +31,10 @@ if (!pageFile) {
     const file = f.endsWith('/') ? path.join(f, 'index.html') : f;
     if (!file.startsWith(dir) || !fs.existsSync(file)) { res.writeHead(404).end(); return; }
     const body = fs.readFileSync(file);
-    res.writeHead(200, { 'content-length': body.length }).end(body);
+    // MIME types as a web server sends them (module scripts need one).
+    const types = { '.html': 'text/html', '.js': 'text/javascript', '.wasm': 'application/wasm', '.json': 'application/json' };
+    const type = types[path.extname(file)] || 'application/octet-stream';
+    res.writeHead(200, { 'content-length': body.length, 'content-type': type }).end(body);
   });
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   page_url = `http://127.0.0.1:${server.address().port}/${path.basename(pageFile)}`;
@@ -78,15 +81,15 @@ await run('example', { vhdl: null });
 await run('example-again', { vhdl: null });
 // Example menu: each example, chosen as a user would, loads and draws
 // with its last entity as top (top entity field left empty).
-const examples = await page.evaluate(() => window.schematic.examples.map((e) => ({ name: e.name, title: e.title, text: e.text })));
+const examples = await page.evaluate(() => window.schematic.examples.map((e) => ({ name: e.name, title: e.title, text: e.text, tb: e.tb })));
 for (const [i, ex] of examples.entries()) {
   await page.selectOption('#example', String(i));
   const r = await page.evaluate(async () => {
     const x = await window.schematic.exampleRun;
-    return { status: x.status, top: x.top, cells: x.cells, code: window.schematic.getCode(), topField: document.getElementById('top').value };
+    return { status: x.status, top: x.top, cells: x.cells, code: window.schematic.getCode(), tb: window.schematic.getTestbench(), topField: document.getElementById('top').value };
   });
   const want = [...ex.text.matchAll(/^entity\s+(\w+)/gim)].pop()[1];
-  const ok = r.status === 0 && r.top === want && r.code === ex.text && r.topField === '';
+  const ok = r.status === 0 && r.top === want && r.code === ex.text && r.tb === ex.tb && ex.tb.length > 0 && r.topField === '';
   if (!ok) failed++;
   console.log(`${ok ? 'ok  ' : 'FAIL'} example ${ex.name} "${ex.title}": exit ${r.status}, top ${r.top} (want ${want}), ${r.cells} cells`);
   await page.screenshot({ path: path.join(shots, `${kind}-ex-${ex.name}.png`) });
@@ -440,6 +443,74 @@ if (!page_url.startsWith('file:')) {
   const okPanel = sky.wires > 20 && /area .* µm²/.test(panel.text) && /= /.test(panel.text) && panel.kv > 0 && /flip-flop: stores D/.test(ffText);
   if (!okPanel) failed++;
   console.log(`${okPanel ? 'ok  ' : 'FAIL'} SKY130 counter: ${sky.wires} wire segments; details: ${panel.title}, KV ${panel.kv} cells, flip-flop ${/flip-flop/.test(ffText) ? 'described' : 'MISSING'}`);
+}
+// Simulation: GHDL in its own worker (sim/, loaded on demand), waveforms in
+// Surfer (surfer/). From disk the page must say why it cannot simulate.
+async function simulate(name, { vhdl = null, tb = null, stop = '100 us', timeoutMs = 30000 } = {}) {
+  const r = await page.evaluate(async ({ vhdl, tb, stop, timeoutMs }) => {
+    if (vhdl !== null) window.schematic.setCode(vhdl);
+    if (tb !== null) window.schematic.setTestbench(tb);
+    document.getElementById('stop').value = stop;
+    window.schematic.simTimeoutMs = timeoutMs;
+    const x = await window.schematic.simulate();
+    return { status: x.status, error: x.error, stage: x.stage, reports: x.reports, errors: x.errors, top: x.top,
+      ms: x.ms, wave: x.wave ? x.wave.length : 0, timeout: !!x.timeout,
+      statusText: document.getElementById('status').textContent };
+  }, { vhdl, tb, stop, timeoutMs });
+  await page.screenshot({ path: path.join(shots, `${kind}-sim-${name}.png`) });
+  return r;
+}
+if (page_url.startsWith('file:')) {
+  const r = await simulate('from-disk');
+  const ok = /web server/.test(r.statusText);
+  if (!ok) failed++;
+  console.log(`${ok ? 'ok  ' : 'FAIL'} simulation from disk: ${r.statusText}`);
+} else {
+  await page.evaluate(() => { document.getElementById('target').value = 'rtl'; });
+  for (const [i, ex] of examples.entries()) {
+    await page.selectOption('#example', String(i));
+    await page.evaluate(() => window.schematic.exampleRun);
+    const r = await simulate(ex.name);
+    const ok = r.status === 0 && r.errors === 0 && r.reports >= 1 && r.wave > 0 && /^simulated to/.test(r.statusText);
+    if (!ok) failed++;
+    console.log(`${ok ? 'ok  ' : 'FAIL'} simulate ${ex.name}: ${r.top}, ${r.statusText}, FST ${r.wave} bytes`);
+    if (i === 6) await page.screenshot({ path: path.join(shots, `${kind}-surfer-fsm.png`) });
+    if (i === 0) {
+      // Surfer: starts in the iframe and gets the waveform.
+      const shown = await page.evaluate(() => window.schematic.surferShown.then(() => true, (e) => String(e)));
+      await page.waitForTimeout(2500);
+      const frame = page.frames().find((f) => /surfer\/index\.html$/.test(f.url()));
+      const inFrame = frame ? await frame.evaluate(() => ({
+        canvas: !!document.getElementById('the_canvas_id'), msg: document.getElementById('msg')?.textContent || null,
+      })) : null;
+      const okS = shown === true && inFrame && inFrame.canvas && !inFrame.msg;
+      if (!okS) failed++;
+      console.log(`${okS ? 'ok  ' : 'FAIL'} Surfer: ${shown === true ? 'started, waveform sent' : shown}${inFrame?.msg ? `, says "${inFrame.msg}"` : ''}`);
+      await page.screenshot({ path: path.join(shots, `${kind}-surfer.png`) });
+    }
+  }
+  const counter = examples[0];
+  // A failing assertion: marked in the testbench, counted in the status.
+  const failing = counter.tb.replace('assert q = "1111" and max', 'assert q = "1110" and max');
+  let r = await simulate('assert-fails', { vhdl: counter.text, tb: failing });
+  const marks = await page.evaluate(() => { window.schematic.showTab('testbench'); return document.querySelectorAll('#tb .cm-lintRange-error').length; });
+  let ok = r.errors === 1 && /1 error/.test(r.statusText) && marks === 1;
+  if (!ok) failed++;
+  console.log(`${ok ? 'ok  ' : 'FAIL'} failing assertion: ${r.statusText}, ${marks} mark in the testbench`);
+  // An analysis error in the testbench.
+  r = await simulate('tb-error', { tb: counter.tb.replace('wait for 30 ns;', 'wait for 30 nsx;') });
+  ok = r.stage === 'analysis' && /analysis failed/.test(r.statusText);
+  if (!ok) failed++;
+  console.log(`${ok ? 'ok  ' : 'FAIL'} testbench error: ${r.statusText}`);
+  // A testbench that never ends, without stop time: the worker is stopped,
+  // the next run works again.
+  const endless = counter.tb.replace('std.env.finish;', 'wait for 10 ns; loop end loop;');
+  r = await simulate('endless', { tb: endless, stop: '', timeoutMs: 4000 });
+  const r2 = await simulate('after-endless', { tb: counter.tb });
+  ok = r.timeout && /stopped after 4 s/.test(r.statusText) && r2.status === 0 && r2.wave > 0;
+  if (!ok) failed++;
+  console.log(`${ok ? 'ok  ' : 'FAIL'} endless testbench: ${r.statusText}; next run: ${r2.statusText}`);
+  await page.evaluate(() => window.schematic.showTab('design'));
 }
 await page.evaluate(() => { document.getElementById('target').value = 'rtl'; });
 await browser.close();

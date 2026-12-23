@@ -17,6 +17,11 @@ YOSYS_BUILD=${YOSYS_BUILD:-$root/build/yosys-wasi-small}
 # as separate files next to the page and loaded on demand.
 TARGETS_BUILD=${TARGETS_BUILD:-$root/build/yosys-wasi-targets}
 TARGET_DIRS="ice40 lattice gowin gatemate xilinx"
+# Simulation: GHDL for the browser (scripts/wasm-build.sh link_web), and the
+# waveform viewer Surfer (scripts/surfer-web-build.sh); both served next to
+# the page and loaded on demand.
+SIM_BUILD=${SIM_BUILD:-$root/build/wasm/web}
+SURFER_BUILD=${SURFER_BUILD:-$root/build/surfer-web}
 YOSYS_WASM=${YOSYS_WASM:-$YOSYS_BUILD/yosys}
 OUT=${OUT:-$root/docs/index.html}
 rm -rf "$T"; mkdir -p "$T" "$(dirname "$OUT")"
@@ -26,6 +31,9 @@ gz() { gzip -9 -n -c "$1" > "$2"; }
 "$S/tools/node_modules/.bin/esbuild" "$S/worker.js" --bundle --format=iife \
   --minify --log-level=warning --outfile="$T/worker.js"
 gz "$T/worker.js" "$T/worker.js.gz"
+# The simulation worker (the page puts the emscripten glue in front).
+"$S/tools/node_modules/.bin/esbuild" "$S/sim-worker.js" --minify --log-level=warning --outfile="$T/sim-worker.js"
+gz "$T/sim-worker.js" "$T/sim-worker.js.gz"
 
 # Editor: editor.js with CodeMirror 6 (VHDL mode, line numbers, lint marks).
 NODE_PATH="$S/tools/node_modules" "$S/tools/node_modules/.bin/esbuild" "$S/editor.js" --bundle --format=iife \
@@ -77,7 +85,8 @@ cp "$root"/scripts/wasi-libghdl-build.sh "$root"/scripts/yosys-wasi-build.sh \
    "$root"/docker/wasi.Dockerfile "$root"/docker/wasm.Dockerfile \
    "$root"/docker/alire-setup.sh "$A/build/"
 cp "$S"/page.html "$S"/page.js "$S"/worker.js "$S"/editor.js "$S"/build.sh "$S"/assemble.py \
-   "$S"/make-skins.py "$A/schematic/"
+   "$S"/make-skins.py "$S"/sim-worker.js "$S"/surfer.html "$A/schematic/"
+cp "$root"/scripts/wasm-build.sh "$root"/scripts/surfer-web-build.sh "$root"/docker/surfer.Dockerfile "$A/build/"
 cp -r "$S/examples" "$S/liberty" "$A/schematic/"
 cp "$root/ghdl/COPYING.md" "$A/LICENSES/GHDL-GPL-2.0.md"
 cp "$root/yosys/frontends/ghdl/lib/LICENSE" "$A/LICENSES/ghdl-yosys-plugin-GPL-3.0.txt"
@@ -88,6 +97,7 @@ shim=$root/ext/browser_wasi_shim-0.4.2/package
 cp "$shim/LICENSE-MIT" "$A/LICENSES/browser_wasi_shim-MIT.txt"
 cp "$shim/LICENSE-APACHE" "$A/LICENSES/browser_wasi_shim-Apache-2.0.txt"
 cp "$shim/LICENSE-APACHE" "$A/LICENSES/PDK-standard-cells-Apache-2.0.txt"
+cp "$root/ext/surfer/LICENSE-EUPL-1.2.txt" "$A/LICENSES/Surfer-EUPL-1.2.txt"
 cp "$S/tools/node_modules/netlistsvg/LICENSE" "$A/LICENSES/netlistsvg-MIT.txt"
 cp "$S/tools/node_modules/codemirror/LICENSE" "$A/LICENSES/CodeMirror-MIT.txt"
 cp "$S/tools/node_modules/elkjs/LICENSE.md" "$A/LICENSES/elkjs-EPL-1.0.md" 2>/dev/null ||
@@ -107,6 +117,20 @@ for d in $TARGET_DIRS; do cp -r "$TARGETS_BUILD/share/$d" "$T/tdata/share/"; don
 mkdir -p "$T/tdata/share/liberty"
 for l in $LIBS; do cp "${l#*=}" "$T/tdata/share/liberty/"; done
 gz "$T/stdcells.json" "$TD/stdcells.json.gz"
+
+# Simulator (sim/) and waveform viewer (surfer/), loaded on demand.
+SD=$(dirname "$OUT")/sim
+mkdir -p "$SD"
+gz "$SIM_BUILD/ghdl-web.js" "$SD/ghdl-sim.js.gz"
+gz "$SIM_BUILD/ghdl-web.wasm" "$SD/ghdl-sim.wasm.gz"
+VD=$(dirname "$OUT")/surfer
+rm -rf "$VD"; mkdir -p "$VD"
+cp "$S/surfer.html" "$VD/index.html"
+cp "$SURFER_BUILD/surfer.js" "$VD/"
+gz "$SURFER_BUILD/surfer_bg.wasm" "$VD/surfer_bg.wasm.gz"
+cp "$root/ext/surfer/LICENSE-EUPL-1.2.txt" "$VD/LICENSE-EUPL-1.2.txt"
+cp "$SURFER_BUILD/THIRD-PARTY-LICENSES.html" "$VD/"
+ls -la "$SD" "$VD" | awk '$5 ~ /^[0-9]+$/ && $9 !~ /^\./ {printf "  %-28s %9d\n", $9, $5}'
 tar --format=ustar --owner=0 --group=0 --sort=name --mtime=@0 -cf "$T/targets-data.tar" -C "$T/tdata" share
 gz "$T/targets-data.tar" "$TD/targets-data.tar.gz"
 ls -la "$TD" | awk 'NR > 3 {printf "  targets/%-24s %9d\n", $9, $5}'

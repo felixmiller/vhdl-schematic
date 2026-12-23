@@ -130,4 +130,21 @@ stage_link() {
   echo "link: exit $?, $(grep -c 'signature mismatch' $B/logs/link.log) signature mismatches, $(grep -c 'undefined symbol' $B/logs/link.log) undefined symbols (logs/link.log)"
 }
 
+# Browser variant (vhdl-schematic's simulation): same objects, in-memory file
+# system instead of NODERAWFS, a factory function GhdlModule, one callMain
+# per instance (the runtime exits after main), GHDL_PREFIX set through ENV.
+WEB_LDFLAGS="-fwasm-exceptions -sSUPPORT_LONGJMP=wasm $ZLIB -sEXIT_RUNTIME=1
+ -sSTACK_SIZE=8MB -sALLOW_MEMORY_GROWTH=1 -O2
+ -sMODULARIZE=1 -sEXPORT_NAME=GhdlModule -sENVIRONMENT=web,worker,node
+ -sINVOKE_RUN=0 -sFORCE_FILESYSTEM=1 -sEXPORTED_RUNTIME_METHODS=FS,callMain,ENV"
+
+stage_link_web() {
+  mkdir -p $B/web
+  [ -f b__ghdl_jit.o ] || { echo "link_web: run the link stage first"; return 1; }
+  emcc b__ghdl_jit.o $(grep -v '^-' objlist.txt) \
+    $(for f in $C_SRCS; do echo $(basename ${f%.c}).o; done) \
+    $WEB_LDFLAGS $RTS/adalib/libgnat.a -o $B/web/ghdl-web.js > $B/logs/link-web.log 2>&1
+  echo "link_web: exit $?, $(grep -c 'signature mismatch' $B/logs/link-web.log) signature mismatches (logs/link-web.log)"
+}
+
 for s in ${*:-gen c}; do stage_$s; done

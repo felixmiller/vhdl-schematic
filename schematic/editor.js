@@ -33,12 +33,17 @@ export function setText(view, text) {
   view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: text } });
 }
 
-// GHDL messages for FILE: "FILE:LINE:COL:error: text" (also warning, note).
+// GHDL messages for FILE: "FILE:LINE:COL:error: text" (also warning, note),
+// and the simulator's "FILE:LINE:COL:@TIME:(report note): text" (report and
+// assertion, note, warning, error or failure).
 export function parseMessages(log, file) {
-  const re = new RegExp(`^${file.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}:(\\d+):(\\d+):(error|warning|note):\\s*(.*)$`, 'gm');
+  const f = file.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const re = new RegExp(`^${f}:(\\d+):(\\d+):(?:(error|warning|note)|@([^:]*):\\((report|assertion) (note|warning|error|failure)\\)):\\s*(.*)$`, 'gm');
+  const level = { note: 'note', warning: 'warning', error: 'error', failure: 'error' };
   const msgs = [];
   for (const m of log.matchAll(re)) {
-    msgs.push({ line: Number(m[1]), col: Number(m[2]), severity: m[3], text: m[4] });
+    if (m[3]) msgs.push({ line: Number(m[1]), col: Number(m[2]), severity: m[3], text: m[7] });
+    else msgs.push({ line: Number(m[1]), col: Number(m[2]), severity: level[m[6]], time: m[4], text: `@${m[4]} ${m[5]} ${m[6]}: ${m[7]}` });
   }
   return msgs;
 }
