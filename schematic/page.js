@@ -309,9 +309,34 @@ function treeBits(cell, tree) {
   }
   return { bits, stages };
 }
+// Xilinx LUTs with two outputs: each output reads INIT bits 0 to 2^n - 1
+// with its first n inputs (cells_sim.v); CFGLUT5's INIT is only the
+// power-up content of a shift register.
+const MULTI_LUTS = {
+  LUT6_2: [{ out: 'O6', n: 6 }, { out: 'O5', n: 5 }],
+  CFGLUT5: [{ out: 'O6', n: 5 }, { out: 'O5', n: 4 }],
+};
+const MULTI_NOTES = {
+  CFGLUT5: 'CFGLUT5: INIT is the power-up content. With CE = 1, each CLK edge shifts '
+    + 'CDI into the table (CDO is its top bit), so the function can change at run time.',
+};
 function decodeLut(cell, names) {
+  const multi = MULTI_LUTS[cell.type];
+  if (multi) {
+    const key = 'INIT';
+    const init = cell.parameters?.[key];
+    const outs = multi.filter((o) => cell.connections[o.out]?.length);
+    const fs = (outs.length ? outs : multi.slice(0, 1)).map((o) => {
+      const pins = Array.from({ length: o.n }, (_, i) => `I${i}`);
+      const f = lutFunction(cell, names, pins, initBits(init, 2 ** o.n), o.out);
+      if (f) f.heading = `${o.out}: INIT[${2 ** o.n - 1}:0] over I0 to I${o.n - 1}`;
+      return f;
+    });
+    if (fs.some((f) => !f)) return null;
+    return { ...fs[0], key, init, more: fs.slice(1), note: MULTI_NOTES[cell.type] };
+  }
   const tree = LUT_TREES[cell.type];
-  if (!tree && (!/LUT/.test(cell.type) || /LUT6_2|CFGLUT/.test(cell.type))) return null;
+  if (!tree && !/LUT/.test(cell.type)) return null;
   const dirs = cell.port_directions || {};
   let key = null;
   let pins;
@@ -329,6 +354,17 @@ function decodeLut(cell, names) {
     bits = initBits(cell.parameters[key], 2 ** pins.length);
   }
   const outPin = Object.keys(cell.connections).find((p) => dirs[p] === 'output' || /^(O|Z|F)$/.test(p));
+  const f = lutFunction(cell, names, pins, bits, outPin);
+  if (!f) return null;
+  f.key = key;
+  f.init = key ? cell.parameters[key] : null;
+  f.stages = stages;
+  f.heading = key ? `Function (${key} = ${paramText(key, f.init)})` : 'Function of the whole tree';
+  return f;
+}
+// The table of one output over its non-constant inputs (bits: index with
+// pins[k] as bit k).
+function lutFunction(cell, names, pins, bits, outPin) {
   if (!pins.length || !bits || !outPin) return null;
   const inputs = pins.map((pin, i) => {
     const b = (cell.connections[pin] || [])[0];
@@ -346,8 +382,8 @@ function decodeLut(cell, names) {
     table.push(bits[idx]);
   }
   return {
-    key, init: key ? cell.parameters[key] : null, inputs, vars, table, stages,
-    output: { pin: outPin, signal: bitText(names, cell.connections[outPin][0]) },
+    inputs, vars, table,
+    output: { pin: outPin, signal: cell.connections[outPin]?.length ? bitText(names, cell.connections[outPin][0]) : 'unconnected' },
   };
 }
 
@@ -422,6 +458,13 @@ function treeHtml(f) {
 }
 
 function lutHtml(f) {
+  let h = [f, ...(f.more || [])].map((g, i) => funcHtml(g, i === 0)).join('');
+  if (f.stages) h += treeHtml(f);
+  if (f.note) h += `<p class="note">${esc(f.note)}</p>`;
+  return h;
+}
+// One output's function; the KV/truth table switch goes with the first.
+function funcHtml(f, buttons) {
   const k = f.vars.length;
   const useKv = lutView === 'kv' && k >= 1 && k <= 4;
   const notes = [];
@@ -432,13 +475,13 @@ function lutHtml(f) {
     else notes.push(`${x.pin} = ${x.signal}`);
   }
   notes.push(`${f.output.pin} = ${f.output.signal}`);
-  let h = f.key ? `<h4>Function (${esc(f.key)} = ${esc(paramText(f.key, f.init))})</h4>`
-    : '<h4>Function of the whole tree</h4>';
+  let h = `<h4>${esc(f.heading)}</h4>`;
   if (k === 0) return `${h}<p>${esc(f.output.pin)} = ${val(f.table[0])} (all inputs constant)</p>`;
-  h += '<div class="lutview"><button data-view="kv" class="' + (lutView === 'kv' ? 'on' : '') + '">KV map</button> '
-    + '<button data-view="tt" class="' + (lutView === 'tt' ? 'on' : '') + '">truth table</button></div>';
+  if (buttons) {
+    h += '<div class="lutview"><button data-view="kv" class="' + (lutView === 'kv' ? 'on' : '') + '">KV map</button> '
+      + '<button data-view="tt" class="' + (lutView === 'tt' ? 'on' : '') + '">truth table</button></div>';
+  }
   h += useKv ? kvHtml(f) : ttHtml(f);
-  if (f.stages) h += treeHtml(f);
   if (lutView === 'kv' && k > 4) h += '<p class="note">KV maps up to 4 variables: truth table shown.</p>';
   h += `<p class="note">${notes.map(esc).join('<br>')}</p>`;
   return h;
@@ -474,7 +517,6 @@ function showDetails(info) {
     }
     h += '</table>';
     if (info.lut) h += lutHtml(info.lut);
-    else if (/LUT6_2|CFGLUT/.test(c.type)) h += '<p class="note">The function of this LUT type is not decoded yet.</p>';
   }
   $('d-body').innerHTML = h;
   $('details').hidden = false;

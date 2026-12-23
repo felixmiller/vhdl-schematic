@@ -267,6 +267,61 @@ architecture rtl of ${ent} is begin y <= ${expr}; end;`, top: ent,
     await page.keyboard.press('Escape');
   }
 }
+if (!page_url.startsWith('file:')) {
+  // Xilinx LUTs with two outputs, instantiated: each output's table.
+  await page.evaluate(() => { document.getElementById('target').value = 'xilinx'; });
+  await run('lut6_2-cfglut5', {
+    vhdl: `library ieee; use ieee.std_logic_1164.all;
+entity x is port (a, b, c, d, e, clk, cdi, ce : in std_logic; y5, y6, z5, z6, zc : out std_logic); end;
+architecture rtl of x is
+  component LUT6_2 is
+    generic (INIT : bit_vector(63 downto 0) := x"0000000000000000");
+    port (O6, O5 : out std_ulogic; I0, I1, I2, I3, I4, I5 : in std_ulogic);
+  end component;
+  component CFGLUT5 is
+    generic (INIT : bit_vector(31 downto 0) := x"00000000");
+    port (CDO, O5, O6 : out std_ulogic; I0, I1, I2, I3, I4, CDI, CE, CLK : in std_ulogic);
+  end component;
+begin
+  l: LUT6_2 generic map (INIT => x"96696996" & x"88888888")
+    port map (O6 => y6, O5 => y5, I0 => a, I1 => b, I2 => c, I3 => d, I4 => e, I5 => '1');
+  r: CFGLUT5 generic map (INIT => x"FFFE8000")
+    port map (CDO => zc, O5 => z5, O6 => z6, I0 => a, I1 => b, I2 => c, I3 => d, I4 => e,
+              CDI => cdi, CE => ce, CLK => clk);
+end;`, top: 'x',
+  });
+  const expect = {
+    y6: (v) => v.a ^ v.b ^ v.c ^ v.d ^ v.e, // INIT[63:32], I5 = '1'
+    y5: (v) => v.a & v.b,
+    z6: (v) => (v.e ? v.a | v.b | v.c | v.d : v.a & v.b & v.c & v.d),
+    z5: (v) => v.a & v.b & v.c & v.d,
+  };
+  const cells = await page.evaluate(() => window.schematic.lutDetails());
+  const fs = cells.flatMap((c) => [c.f, ...(c.f.more || [])]);
+  const checked = [];
+  let okFn = fs.length === 4;
+  for (const f of fs) {
+    const ref = expect[f.output.signal];
+    if (!ref) { okFn = false; continue; }
+    for (let m = 0; m < 2 ** f.vars.length; m++) {
+      const v = { a: 0, b: 0, c: 0, d: 0, e: 0 };
+      f.vars.forEach((x, j) => { v[x.signal] = (m >> j) & 1; });
+      if (f.table[m] !== ref(v)) okFn = false;
+    }
+    checked.push(`${f.output.pin}=${f.output.signal} (${f.vars.length} vars)`);
+  }
+  await clickCell("c.type === 'CFGLUT5'");
+  const shown = await page.evaluate(() => ({
+    heads: [...document.querySelectorAll('#details h4')].map((h) => h.textContent).filter((t) => /INIT\[/.test(t)).length,
+    note: /power-up/.test(document.getElementById('d-body').textContent),
+  }));
+  await page.screenshot({ path: path.join(shots, `${kind}-cfglut5.png`) });
+  await page.keyboard.press('Escape');
+  const ok = okFn && shown.heads === 2 && shown.note;
+  if (!ok) failed++;
+  console.log(`${ok ? 'ok  ' : 'FAIL'} LUT6_2 and CFGLUT5: ${checked.join(', ')}, functions ${okFn ? 'correct' : 'WRONG'}, `
+    + `CFGLUT5 panel: ${shown.heads} output functions, power-up note ${shown.note ? 'shown' : 'MISSING'}`);
+}
 await page.evaluate(() => { document.getElementById('target').value = 'rtl'; });
 await browser.close();
 if (server) server.close();

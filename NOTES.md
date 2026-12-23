@@ -754,7 +754,7 @@ error when clicked. Page 6.46 MB. Test: from disk 10 of 10, over HTTP
   cells_sim.v models (checked for all five families). Inputs tied to
   constants are left out. Shown as KV map (default; up to 4 variables, Gray
   coded, low variables as columns) or truth table, switchable, choice kept
-  in localStorage. Not decoded yet: LUT6_2, CFGLUT5.
+  in localStorage. LUT6_2 and CFGLUT5: see below.
 - netlistsvg modifies the netlist it draws (constants become nets of its
   own), so it gets a copy; the panel uses the original. The skin's aliases,
   which netlistsvg copied into every drawn cell, are stripped from the SVG.
@@ -792,3 +792,23 @@ first signal = lowest index bit, as in cells_sim.v.
   schematic" button (Xilinx synthesis takes 15 to 50 s, and the header is
   easy to miss); while work is in progress (text ending in "…") it shows a
   spinner.
+
+## Xilinx LUTs with two outputs (2026-12-23)
+
+Yosys's `synth_xilinx` maps to LUT1 to LUT6 only; LUT6_2 and CFGLUT5 appear
+when the VHDL instantiates them (component declaration, `generic map
+(INIT => ...)`; Yosys reads the cell library as black boxes with port
+directions). Both have two outputs, each reading the lowest 2^n INIT bits
+with its first n inputs (cells_sim.v):
+
+- LUT6_2: O6 = INIT[63:0] over I0 to I5, O5 = INIT[31:0] over I0 to I4.
+- CFGLUT5: O6 = INIT[31:0] over I0 to I4, O5 = INIT[15:0] over I0 to I3.
+  INIT is only the power-up content: with CE = 1 every CLK edge shifts CDI
+  into the table (CDO = top bit). The panel says so.
+
+The panel shows one function per connected output (KV map or truth table,
+one switch for both). Test: both instantiated on the Xilinx target, all
+four output functions checked for every input combination (I5 = '1' left
+out as constant). Synthesis of this small design still takes 22 s in
+Chrome. 12 of 12 from disk, 36 of 36 over HTTP, Chrome 156 and
+Firefox 146.
