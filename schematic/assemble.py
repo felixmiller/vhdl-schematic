@@ -1,14 +1,19 @@
 """Assemble vhdl-schematic.html from the page template, the page script and
 the gzip files made by build.sh.
 
-Usage: assemble.py PAGE.html PAGE.js BUILD_DIR OUT.html
+Usage: assemble.py PAGE.html PAGE.js BUILD_DIR OUT.html EXAMPLES_DIR
 Each embedded file becomes <script type="application/octet-stream" id=...>
-with base64 text (never parsed as script, safe inside HTML).
+with base64 text (never parsed as script, safe inside HTML). The VHDL
+examples (EXAMPLES_DIR/*.vhd, in file name order; first comment line =
+title) become a JSON list in <script type="application/json">.
 """
 import base64
+import glob
+import json
+import os
 import sys
 
-page_html, page_js, build, out = sys.argv[1:5]
+page_html, page_js, build, out, examples_dir = sys.argv[1:6]
 
 EMBED = [
     ("worker-b64", "worker.js.gz"),
@@ -42,6 +47,19 @@ embedded = "\n".join(
     f'<script type="application/octet-stream" id="{eid}">\n{b64(f"{build}/{name}")}\n</script>'
     for eid, name in EMBED
 )
+examples = []
+for path in sorted(glob.glob(os.path.join(examples_dir, "*.vhd"))):
+    with open(path, encoding="utf-8") as f:
+        text = f.read()
+    first = text.splitlines()[0] if text else ""
+    if not first.startswith("--"):
+        sys.exit(f"{path}: the first line must be a comment with the title")
+    examples.append({"name": os.path.basename(path)[:-4], "title": first[2:].strip(), "text": text})
+if not examples:
+    sys.exit(f"no examples in {examples_dir}")
+# Inside a script element: no "<" at all (</script>, <!--), JSON escapes it.
+examples_json = json.dumps(examples, ensure_ascii=False).replace("<", "\\u003c")
+embedded += f'\n<script type="application/json" id="examples-json">\n{examples_json}\n</script>'
 for marker in ("<!--EMBEDDED-->", "<!--PAGEJS-->"):
     if html.count(marker) != 1:
         sys.exit(f"page.html must contain {marker} once")

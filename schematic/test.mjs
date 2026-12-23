@@ -76,6 +76,26 @@ async function run(name, { vhdl, top = '', extra = '', expectOk = true }) {
 
 await run('example', { vhdl: null });
 await run('example-again', { vhdl: null });
+// Example menu: each example, chosen as a user would, loads and draws
+// with its last entity as top (top entity field left empty).
+const examples = await page.evaluate(() => window.schematic.examples.map((e) => ({ name: e.name, title: e.title, text: e.text })));
+for (const [i, ex] of examples.entries()) {
+  await page.selectOption('#example', String(i));
+  const r = await page.evaluate(async () => {
+    const x = await window.schematic.exampleRun;
+    return { status: x.status, top: x.top, cells: x.cells, code: window.schematic.getCode(), topField: document.getElementById('top').value };
+  });
+  const want = [...ex.text.matchAll(/^entity\s+(\w+)/gim)].pop()[1];
+  const ok = r.status === 0 && r.top === want && r.code === ex.text && r.topField === '';
+  if (!ok) failed++;
+  console.log(`${ok ? 'ok  ' : 'FAIL'} example ${ex.name} "${ex.title}": exit ${r.status}, top ${r.top} (want ${want}), ${r.cells} cells`);
+  await page.screenshot({ path: path.join(shots, `${kind}-ex-${ex.name}.png`) });
+}
+const okCount = examples.length >= 8;
+if (!okCount) failed++;
+console.log(`${okCount ? 'ok  ' : 'FAIL'} ${examples.length} examples in the menu`);
+await page.selectOption('#example', '0');
+await page.evaluate(() => window.schematic.exampleRun);
 await run('error', {
   vhdl: `library ieee; use ieee.std_logic_1164.all;
 entity broken is port (a : in std_logic; y : out std_logic); end;
@@ -123,7 +143,7 @@ await run('synth', { vhdl: null, extra: 'synth -flatten' });
 
 // Colour schemes: the full scheme fills flip-flops with Okabe-Ito yellow,
 // the minimal one with a pale yellow and leaves gates white.
-const accu = fs.readFileSync(path.join(here, 'examples/accu.vhd'), 'utf8');
+const accu = fs.readFileSync(path.join(here, 'examples/08-accu.vhd'), 'utf8');
 await page.evaluate(() => { document.getElementById('skin').value = 'colour'; });
 const full = await run('colours-full', { vhdl: accu, top: 'accu' });
 const switched = await page.evaluate(async () => {

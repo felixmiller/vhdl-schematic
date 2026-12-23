@@ -3,34 +3,9 @@
 // netlistsvg. window.schematic exposes the state for automated tests.
 const $ = (id) => document.getElementById(id);
 
-const EXAMPLE = `library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
-
-entity counter is
-  port (clk, rst, en : in  std_logic;
-        q            : out std_logic_vector(3 downto 0);
-        max          : out std_logic);
-end entity;
-
-architecture rtl of counter is
-  signal cnt : unsigned(3 downto 0);
-begin
-  process (clk)
-  begin
-    if rising_edge(clk) then
-      if rst = '1' then
-        cnt <= (others => '0');
-      elsif en = '1' then
-        cnt <= cnt + 1;
-      end if;
-    end if;
-  end process;
-
-  q   <= std_logic_vector(cnt);
-  max <= '1' when cnt = 15 else '0';
-end architecture;
-`;
+// Examples: schematic/examples/*.vhd, embedded by assemble.py as JSON
+// ({ name, title, text }, title = first comment line).
+const EXAMPLES = JSON.parse($('examples-json').textContent);
 
 const state = { ready: false, runs: 0, last: null };
 window.schematic = state;
@@ -729,10 +704,22 @@ function getCode() { return VhdlEditor.getText(editor); }
 state.getCode = () => getCode();
 state.setCode = (text) => VhdlEditor.setText(editor, text);
 
+// Example menu: loads the example (Ctrl+Z in the editor goes back) and
+// shows its schematic; the top entity is found automatically.
+for (const [i, ex] of EXAMPLES.entries()) $('example').add(new Option(ex.title, String(i)));
+$('example').onchange = () => {
+  const ex = EXAMPLES[Number($('example').value)];
+  if (!ex) return;
+  VhdlEditor.setText(editor, ex.text);
+  $('top').value = '';
+  if (state.ready && !$('run').disabled) state.exampleRun = show();
+};
+state.examples = EXAMPLES;
+
 async function init() {
   try {
     await loadScript('editor-b64');
-    editor = VhdlEditor.create($('vhdl'), EXAMPLE, () => { if (state.ready) show(); });
+    editor = VhdlEditor.create($('vhdl'), EXAMPLES[0].text, () => { if (state.ready) show(); });
   } catch (e) {
     setStatus(`cannot start the editor: ${e}`, true);
     return;

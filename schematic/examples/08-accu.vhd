@@ -1,3 +1,6 @@
+-- Accumulator
+-- adder, multiplexer, comparator, gates and a sub-entity:
+-- every kind of element the schematic draws
 library ieee;
 use ieee.std_logic_1164.all;
 

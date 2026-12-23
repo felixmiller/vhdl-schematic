@@ -13,6 +13,10 @@ write_json`, and [netlistsvg](https://github.com/nturley/netlistsvg) draws
 the JSON netlist. Extra Yosys commands (`opt`, `flatten`, `synth`, ...) can be
 added after `proc`.
 
+An example menu loads typical designs (counter, multiplexer, 7-segment
+decoder, ripple-carry adder, ALU, shift register, state machine,
+accumulator) from [`schematic/examples/`](schematic/examples/).
+
 A target selector also shows the design after synthesis: generic gates,
 or mapped to Lattice iCE40 or ECP5, Gowin, Cologne Chip GateMate (LUTs or
 LUT2 trees) or Xilinx 7-Series primitives, coloured by kind (LUTs, flip-flops, carry and arithmetic,

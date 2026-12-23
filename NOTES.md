@@ -812,3 +812,20 @@ four output functions checked for every input combination (I5 = '1' left
 out as constant). Synthesis of this small design still takes 22 s in
 Chrome. 12 of 12 from disk, 36 of 36 over HTTP, Chrome 156 and
 Firefox 146.
+
+## Example menu (2026-12-23)
+
+`schematic/examples/*.vhd`, in file name order (01-counter, 02-mux4,
+03-seg7, 04-ripple-adder, 05-alu, 06-shift-register, 07-fsm, 08-accu; the
+accumulator was `accu.vhd`). The first line of each is a comment with the
+title shown in the menu, the second a short description. assemble.py
+embeds them as JSON (`<script type="application/json" id="examples-json">`,
+every `<` escaped as `\u003c`); the counter, formerly a string in page.js,
+is the first and the start text. Choosing an example replaces the editor
+text (one transaction, so Ctrl+Z restores the previous text), clears the
+top entity field and draws the schematic. The sources archive includes the
+examples.
+
+All eight synthesize as RTL and for iCE40 under node. Test: each example
+chosen in the menu draws with its last entity as top (21 of 21 from disk,
+45 of 45 over HTTP, Chrome 156 and Firefox 146).

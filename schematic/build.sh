@@ -69,6 +69,7 @@ cp "$root"/scripts/wasi-libghdl-build.sh "$root"/scripts/yosys-wasi-build.sh \
    "$root"/docker/alire-setup.sh "$A/build/"
 cp "$S"/page.html "$S"/page.js "$S"/worker.js "$S"/editor.js "$S"/build.sh "$S"/assemble.py \
    "$S"/make-skins.py "$A/schematic/"
+cp -r "$S/examples" "$A/schematic/"
 cp "$root/ghdl/COPYING.md" "$A/LICENSES/GHDL-GPL-2.0.md"
 cp "$root/yosys/frontends/ghdl/lib/LICENSE" "$A/LICENSES/ghdl-yosys-plugin-GPL-3.0.txt"
 cp "$root/yosys/COPYING" "$A/LICENSES/Yosys-ISC.txt"
@@ -84,7 +85,7 @@ cp "$S/tools/node_modules/elkjs/LICENSE.md" "$A/LICENSES/elkjs-EPL-1.0.md" 2>/de
 tar --format=ustar --owner=0 --group=0 --sort=name --mtime=@0 -cf "$T/sources.tar" -C "$T/sources" vhdl-schematic-sources
 gz "$T/sources.tar" "$T/sources.tar.gz"
 
-python3 -I "$S/assemble.py" "$S/page.html" "$S/page.js" "$T" "$OUT"
+python3 -I "$S/assemble.py" "$S/page.html" "$S/page.js" "$T" "$OUT" "$S/examples"
 
 # Files loaded on demand (next to the page, in targets/).
 TD=$(dirname "$OUT")/targets
