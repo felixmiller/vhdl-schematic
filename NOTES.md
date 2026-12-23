@@ -754,7 +754,7 @@ error when clicked. Page 6.46 MB. Test: from disk 10 of 10, over HTTP
   cells_sim.v models (checked for all five families). Inputs tied to
   constants are left out. Shown as KV map (default; up to 4 variables, Gray
   coded, low variables as columns) or truth table, switchable, choice kept
-  in localStorage. Not decoded yet: LUT6_2, CC_L2T4/L2T5, CFGLUT5.
+  in localStorage. Not decoded yet: LUT6_2, CFGLUT5.
 - netlistsvg modifies the netlist it draws (constants become nets of its
   own), so it gets a copy; the panel uses the original. The skin's aliases,
   which netlistsvg copied into every drawn cell, are stripped from the SVG.
@@ -763,3 +763,32 @@ error when clicked. Page 6.46 MB. Test: from disk 10 of 10, over HTTP
   gives the right function for all 8 input combinations, a KV map of 8 cells
   and a truth table of 8 rows. 12 of 12 from disk, 27 of 27 over HTTP,
   Chrome 156 and Firefox 146.
+
+## GateMate LUT trees (2026-12-23)
+
+A GateMate CPE is not a LUT4 but a tree of LUT2s (L00, L01 on the inputs,
+L10 on their outputs; with the second half of the CPE a 5-input tree).
+`synth_gatemate` normally maps to CC_LUT1 to 4, which the place and route
+tool turns into trees itself; `-luttree` ("use LUT tree mapping for output
+to nextpnr") maps to the trees directly: CC_L2T4 (INIT_L00 on {I1,I0},
+INIT_L01 on {I3,I2}, INIT_L10 on {L01,L00}) and CC_L2T5 (INIT_L02 on
+{I1,I0}, INIT_L03 on {I3,I2}, INIT_L11 on {L03,L02}, INIT_L20 on {L11,I4}),
+first signal = lowest index bit, as in cells_sim.v.
+
+- New target "Cologne Chip GateMate (LUT trees)": `synth_gatemate -noiopad
+  -luttree`, same targets module.
+- The panel computes the function of the whole tree over its inputs (KV map
+  or truth table as for LUTs) and shows each LUT2 stage as a 2x2 KV map or a
+  4-row truth table, with the signal names of the inputs. Unconnected tree
+  inputs (empty connection in the JSON) are left out and listed as
+  "unconnected".
+- Test: the accumulator on the new target (7 LUT cells, all decoded);
+  `(a and b) or c` gives one CC_L2T4 with I3 unconnected;
+  `((a and b) xor (c or d)) and e` gives a CC_LUT2 and a CC_L2T5 fed by it.
+  For both, the test evaluates all decoded cells together (internal nets
+  included) against the expression for every input combination. 12 of 12
+  from disk, 34 of 34 over HTTP, Chrome 156 and Firefox 146.
+- The status line moved from the header to the right of the "Show
+  schematic" button (Xilinx synthesis takes 15 to 50 s, and the header is
+  easy to miss); while work is in progress (text ending in "…") it shows a
+  spinner.

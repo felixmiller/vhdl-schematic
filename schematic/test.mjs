@@ -173,7 +173,9 @@ await page.screenshot({ path: path.join(shots, `${kind}-select-rtl.png`) });
 await page.keyboard.press('Escape');
 
 // FPGA targets: loaded on demand; from file:// the page must say why not.
-const targets = { ice40: 'SB_LUT4', ecp5: 'TRELLIS_FF', gowin: 'DFFRE', gatemate: 'CC_DFF', xilinx: 'FDRE' };
+const targets = {
+  ice40: 'SB_LUT4', ecp5: 'TRELLIS_FF', gowin: 'DFFRE', gatemate: 'CC_DFF', 'gatemate-luttree': 'CC_L2T4', xilinx: 'FDRE',
+};
 if (page_url.startsWith('file:')) {
   await page.evaluate(() => { document.getElementById('target').value = 'ice40'; });
   const r = await run('target-from-disk', { vhdl: accu, top: 'accu', expectOk: false });
@@ -223,6 +225,47 @@ architecture rtl of f is begin y <= (a and b) or c; end;`, top: 'f',
   if (!ok) failed++;
   console.log(`${ok ? 'ok  ' : 'FAIL'} LUT (a and b) or c: function ${okLut ? 'correct' : 'WRONG'}, `
     + `KV ${kvCells} cells, truth table ${ttRows - 1} rows, inputs ${lut ? lut.vars.map((v) => `${v.pin}=${v.signal}`).join(' ') : '-'}`);
+}
+if (!page_url.startsWith('file:')) {
+  // GateMate LUT trees: evaluate all decoded LUT cells together (internal
+  // nets included) and compare with the VHDL expression for every input.
+  await page.evaluate(() => { document.getElementById('target').value = 'gatemate-luttree'; });
+  const trees = [
+    ['f', 'a, b, c', '(a and b) or c', (v) => (v.a & v.b) | v.c],
+    ['g', 'a, b, c, d, e', '((a and b) xor (c or d)) and e', (v) => ((v.a & v.b) ^ (v.c | v.d)) & v.e],
+  ];
+  for (const [ent, ports, expr, ref] of trees) {
+    await run(`luttree-${ent}`, {
+      vhdl: `library ieee; use ieee.std_logic_1164.all;
+entity ${ent} is port (${ports} : in std_logic; y : out std_logic); end;
+architecture rtl of ${ent} is begin y <= ${expr}; end;`, top: ent,
+    });
+    const cells = await page.evaluate(() => window.schematic.lutDetails());
+    const names = ports.split(', ');
+    let okFn = cells.some((c) => c.f.stages);
+    for (let m = 0; okFn && m < 2 ** names.length; m++) {
+      const v = Object.fromEntries(names.map((n, j) => [n, (m >> j) & 1]));
+      for (let pass = 0; pass < cells.length; pass++) {
+        for (const c of cells) {
+          if (c.f.vars.some((x) => !(x.signal in v))) continue;
+          const idx = c.f.vars.reduce((acc, x, j) => acc | (v[x.signal] << j), 0);
+          v[c.f.output.signal] = c.f.table[idx];
+        }
+      }
+      if (v.y !== ref(v)) okFn = false;
+    }
+    await clickCell('/^CC_L2T/.test(c.type)');
+    const shown = await page.evaluate(() => ({
+      stages: document.querySelectorAll('#details .stage').length,
+      title: document.getElementById('d-title').textContent,
+    }));
+    const ok = okFn && shown.stages >= 3;
+    if (!ok) failed++;
+    console.log(`${ok ? 'ok  ' : 'FAIL'} LUT tree ${expr}: ${cells.map((c) => c.type).join(' ')}, `
+      + `function ${okFn ? 'correct' : 'WRONG'}, ${shown.stages} stages shown for ${shown.title}`);
+    await page.screenshot({ path: path.join(shots, `${kind}-luttree-${ent}.png`) });
+    await page.keyboard.press('Escape');
+  }
 }
 await page.evaluate(() => { document.getElementById('target').value = 'rtl'; });
 await browser.close();

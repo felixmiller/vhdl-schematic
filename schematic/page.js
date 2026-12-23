@@ -38,6 +38,8 @@ window.schematic = state;
 function setStatus(text, error = false) {
   $('status').textContent = text;
   $('status').classList.toggle('error', error);
+  // Work in progress ("synthesizing…" and the like): spinner.
+  $('status').classList.toggle('busy', !error && text.endsWith('…'));
 }
 
 // Embedded data: gzip, then base64, in a script element of type
@@ -98,6 +100,7 @@ const TARGETS = {
   ecp5: { cmd: 'synth_ecp5', binary: 'targets' },
   gowin: { cmd: 'synth_gowin -noiopads', binary: 'targets' },
   gatemate: { cmd: 'synth_gatemate -noiopad', binary: 'targets' },
+  'gatemate-luttree': { cmd: 'synth_gatemate -noiopad -luttree', binary: 'targets' },
   xilinx: { cmd: 'synth_xilinx -noiopad', binary: 'targets' },
 };
 
@@ -224,6 +227,7 @@ function bitText(names, b) {
   return n.hidden ? `net ${b}` : n.label;
 }
 function bitsText(names, bits) {
+  if (!bits.length) return 'unconnected';
   const all = bits.map((b) => bitText(names, b));
   // Nets without a visible name: say so instead of listing net numbers.
   if (all.every((t) => t.startsWith('net '))) return `internal (${all.length} bit${all.length > 1 ? 's' : ''})`;
@@ -267,17 +271,69 @@ function initBits(v, size) {
   if (bits.length < size) return null;
   return bits.slice(0, size);
 }
+// GateMate LUT trees (CPE, synth_gatemate -luttree): LUT2 stages as in
+// cells_sim.v; each stage's inputs are listed lowest index bit first.
+const LUT_TREES = {
+  CC_L2T4: {
+    pins: ['I0', 'I1', 'I2', 'I3'],
+    stages: [
+      { name: 'L00', param: 'INIT_L00', in: ['I0', 'I1'] },
+      { name: 'L01', param: 'INIT_L01', in: ['I2', 'I3'] },
+      { name: 'L10', param: 'INIT_L10', in: ['L00', 'L01'] },
+    ],
+  },
+  CC_L2T5: {
+    pins: ['I0', 'I1', 'I2', 'I3', 'I4'],
+    stages: [
+      { name: 'L02', param: 'INIT_L02', in: ['I0', 'I1'] },
+      { name: 'L03', param: 'INIT_L03', in: ['I2', 'I3'] },
+      { name: 'L11', param: 'INIT_L11', in: ['L02', 'L03'] },
+      { name: 'L20', param: 'INIT_L20', in: ['I4', 'L11'] },
+    ],
+  },
+};
+// Function of a LUT tree over its pins (pin k = bit k), plus its stages.
+function treeBits(cell, tree) {
+  const stages = tree.stages.map((s) => ({ ...s, bits: initBits(cell.parameters?.[s.param], 4) }));
+  if (stages.some((s) => !s.bits)) return null;
+  const bits = [];
+  for (let idx = 0; idx < 2 ** tree.pins.length; idx++) {
+    const v = {};
+    tree.pins.forEach((p, k) => { v[p] = (idx >> k) & 1; });
+    let out = 0;
+    for (const s of stages) {
+      out = s.bits[v[s.in[0]] | (v[s.in[1]] << 1)];
+      v[s.name] = out;
+    }
+    bits.push(out);
+  }
+  return { bits, stages };
+}
 function decodeLut(cell, names) {
-  if (!/LUT/.test(cell.type) || /LUT6_2|L2T|CFGLUT/.test(cell.type)) return null;
-  const key = ['LUT_INIT', 'INIT'].find((k) => cell.parameters && k in cell.parameters);
-  if (!key) return null;
+  const tree = LUT_TREES[cell.type];
+  if (!tree && (!/LUT/.test(cell.type) || /LUT6_2|CFGLUT/.test(cell.type))) return null;
   const dirs = cell.port_directions || {};
-  const pins = Object.keys(cell.connections).filter((p) => LUT_PIN.test(p) && dirs[p] !== 'output').sort(pinOrder);
+  let key = null;
+  let pins;
+  let bits;
+  let stages = null;
+  if (tree) {
+    pins = tree.pins;
+    const t = treeBits(cell, tree);
+    if (!t) return null;
+    ({ bits, stages } = t);
+  } else {
+    key = ['LUT_INIT', 'INIT'].find((k) => cell.parameters && k in cell.parameters);
+    if (!key) return null;
+    pins = Object.keys(cell.connections).filter((p) => LUT_PIN.test(p) && dirs[p] !== 'output').sort(pinOrder);
+    bits = initBits(cell.parameters[key], 2 ** pins.length);
+  }
   const outPin = Object.keys(cell.connections).find((p) => dirs[p] === 'output' || /^(O|Z|F)$/.test(p));
-  const bits = initBits(cell.parameters[key], 2 ** pins.length);
   if (!pins.length || !bits || !outPin) return null;
   const inputs = pins.map((pin, i) => {
-    const b = cell.connections[pin][0];
+    const b = (cell.connections[pin] || [])[0];
+    // Unconnected tree inputs: the tables do not depend on them.
+    if (b === undefined) return { pin, index: i, constant: 0, signal: 'unconnected' };
     const constant = b === '1' ? 1 : (b === '0' || b === 'x' || b === 'z') ? 0 : null;
     return { pin, index: i, constant, signal: constant === null ? bitText(names, b) : `'${b}'` };
   });
@@ -290,7 +346,7 @@ function decodeLut(cell, names) {
     table.push(bits[idx]);
   }
   return {
-    key, init: cell.parameters[key], inputs, vars, table,
+    key, init: key ? cell.parameters[key] : null, inputs, vars, table, stages,
     output: { pin: outPin, signal: bitText(names, cell.connections[outPin][0]) },
   };
 }
@@ -336,21 +392,53 @@ function ttHtml(f) {
   return `${h}</table>`;
 }
 
+// One LUT2 stage of a tree: 2x2 KV map or 4-row truth table.
+function stageHtml(s, label) {
+  const [a, b] = s.in.map(label);
+  if (lutView === 'kv') {
+    return `<table class="func kv"><tr><th class="axis">${esc(b)} \\ ${esc(a)}</th><th>0</th><th>1</th></tr>`
+      + [0, 1].map((r) => `<tr><th>${r}</th>${[0, 1].map((c) => {
+        const v = s.bits[c | (r << 1)];
+        return `<td class="${v === 1 ? 'one' : ''}">${val(v)}</td>`;
+      }).join('')}</tr>`).join('') + '</table>';
+  }
+  return `<table class="func tt"><tr><th class="axis">${esc(b)}</th><th class="axis">${esc(a)}</th><th class="axis">${s.name}</th></tr>`
+    + [0, 1, 2, 3].map((m) => `<tr><td>${(m >> 1) & 1}</td><td>${m & 1}</td>`
+      + `<td class="${s.bits[m] === 1 ? 'one' : ''}">${val(s.bits[m])}</td></tr>`).join('') + '</table>';
+}
+function treeHtml(f) {
+  const byPin = Object.fromEntries(f.inputs.map((x) => [x.pin, x]));
+  const label = (n) => {
+    const x = byPin[n];
+    if (!x) return n;
+    return x.constant === null && !x.signal.startsWith('net ') ? `${x.pin} (${x.signal})` : x.pin;
+  };
+  let h = '<h4>LUT tree (LUT2 stages)</h4><div class="stages">';
+  for (const s of f.stages) {
+    h += `<div class="stage"><div>${s.name} = f(${esc(s.in.map(label).join(', '))})`
+      + `${s === f.stages[f.stages.length - 1] ? ` → ${esc(f.output.pin)}` : ''}</div>${stageHtml(s, label)}</div>`;
+  }
+  return `${h}</div>`;
+}
+
 function lutHtml(f) {
   const k = f.vars.length;
   const useKv = lutView === 'kv' && k >= 1 && k <= 4;
   const notes = [];
   for (const x of f.inputs) {
-    if (x.constant !== null) notes.push(`${x.pin} = ${x.signal} (constant, left out)`);
+    if (x.signal === 'unconnected') notes.push(`${x.pin} unconnected (left out)`);
+    else if (x.constant !== null) notes.push(`${x.pin} = ${x.signal} (constant, left out)`);
     else if (x.signal.startsWith('net ')) notes.push(`${x.pin} = ${x.signal} (internal)`);
     else notes.push(`${x.pin} = ${x.signal}`);
   }
   notes.push(`${f.output.pin} = ${f.output.signal}`);
-  let h = `<h4>Function (${esc(f.key)} = ${esc(paramText(f.key, f.init))})</h4>`;
+  let h = f.key ? `<h4>Function (${esc(f.key)} = ${esc(paramText(f.key, f.init))})</h4>`
+    : '<h4>Function of the whole tree</h4>';
   if (k === 0) return `${h}<p>${esc(f.output.pin)} = ${val(f.table[0])} (all inputs constant)</p>`;
   h += '<div class="lutview"><button data-view="kv" class="' + (lutView === 'kv' ? 'on' : '') + '">KV map</button> '
     + '<button data-view="tt" class="' + (lutView === 'tt' ? 'on' : '') + '">truth table</button></div>';
   h += useKv ? kvHtml(f) : ttHtml(f);
+  if (f.stages) h += treeHtml(f);
   if (lutView === 'kv' && k > 4) h += '<p class="note">KV maps up to 4 variables: truth table shown.</p>';
   h += `<p class="note">${notes.map(esc).join('<br>')}</p>`;
   return h;
@@ -386,7 +474,7 @@ function showDetails(info) {
     }
     h += '</table>';
     if (info.lut) h += lutHtml(info.lut);
-    else if (/LUT6_2|L2T|CFGLUT/.test(c.type)) h += '<p class="note">The function of this LUT type is not decoded yet.</p>';
+    else if (/LUT6_2|CFGLUT/.test(c.type)) h += '<p class="note">The function of this LUT type is not decoded yet.</p>';
   }
   $('d-body').innerHTML = h;
   $('details').hidden = false;
@@ -424,6 +512,15 @@ state.select = (name) => {
 };
 state.selection = () => sel.info;
 state.lutTable = () => sel.info?.lut || null;
+// For tests: decoded functions of all LUT-like cells.
+state.lutDetails = () => {
+  const d = state.drawn;
+  if (!d) return [];
+  const module = d.netlist.modules[d.top];
+  const names = signalNames(module);
+  return Object.entries(module.cells || {}).map(([n, c]) => ({ name: n, type: c.type, f: decodeLut(c, names) }))
+    .filter((x) => x.f);
+};
 // For tests: every LUT-like cell of the drawn netlist and whether it decodes.
 state.luts = () => {
   const d = state.drawn;
