@@ -271,9 +271,13 @@ async function show() {
   $('script').textContent = `yosys -p "${script}"`;
   setStatus('synthesizing…');
   const t0 = performance.now();
-  const r = await yosys(target.binary, ['-p', script], { 'design.vhd': $('vhdl').value }, ['netlist.json']);
+  const r = await yosys(target.binary, ['-p', script], { 'design.vhd': getCode() }, ['netlist.json']);
   const tYosys = performance.now() - t0;
   $('log').textContent = r.error || r.stdout + r.stderr;
+  // GHDL's messages for the design, as marks in the editor.
+  state.messages = VhdlEditor.parseMessages(`${r.stdout || ''}${r.stderr || ''}`, 'design.vhd');
+  VhdlEditor.showMessages(editor, state.messages);
+  const firstError = state.messages.find((m) => m.severity === 'error');
   const result = { status: r.status, yosysMs: tYosys, error: r.error, svg: null };
   state.last = result;
   state.runs++;
@@ -282,6 +286,7 @@ async function show() {
     const msg = (r.error || (r.stderr || '').split('\n').find((l) => /error|ERROR/.test(l))
       || `exit ${r.status}`).trim();
     setStatus(`failed: ${msg}`, true);
+    if (firstError) $('status').classList.add('jump');
     $('logbox').open = true;
     $('run').disabled = false;
     return result;
@@ -290,7 +295,9 @@ async function show() {
     const d = await draw(json, false);
     download('dl-json', json, 'application/json');
     state.netlistJson = json;
-    setStatus(`done: GHDL + Yosys ${(tYosys / 1000).toFixed(2)} s, drawing ${(d.drawMs / 1000).toFixed(2)} s`);
+    const warnings = state.messages.filter((m) => m.severity === 'warning').length;
+    setStatus(`done: GHDL + Yosys ${(tYosys / 1000).toFixed(2)} s, drawing ${(d.drawMs / 1000).toFixed(2)} s`
+      + (warnings ? `, ${warnings} warning${warnings > 1 ? 's' : ''} (marked in the editor)` : ''));
     Object.assign(result, d);
   } catch (e) {
     setStatus(`drawing failed: ${e}`, true);
@@ -301,10 +308,12 @@ async function show() {
 }
 
 $('run').onclick = show;
-$('vhdl').addEventListener('keydown', (ev) => {
-  if (ev.key === 'Enter' && (ev.ctrlKey || ev.metaKey)) { ev.preventDefault(); show(); }
-});
 state.show = show;
+// A failure in the status line: click to go to the first error.
+$('status').onclick = () => {
+  const m = (state.messages || []).find((x) => x.severity === 'error');
+  if (m && $('status').classList.contains('jump')) VhdlEditor.jumpTo(editor, m);
+};
 
 $('sources').onclick = async (ev) => {
   ev.preventDefault();
@@ -318,8 +327,20 @@ $('sources').onclick = async (ev) => {
   a.click();
 };
 
+// The editor (CodeMirror, bundled by build.sh as the global VhdlEditor).
+let editor = null;
+function getCode() { return VhdlEditor.getText(editor); }
+state.getCode = () => getCode();
+state.setCode = (text) => VhdlEditor.setText(editor, text);
+
 async function init() {
-  $('vhdl').value = EXAMPLE;
+  try {
+    await loadScript('editor-b64');
+    editor = VhdlEditor.create($('vhdl'), EXAMPLE, () => { if (state.ready) show(); });
+  } catch (e) {
+    setStatus(`cannot start the editor: ${e}`, true);
+    return;
+  }
   try {
     const t0 = performance.now();
     setStatus('unpacking…');

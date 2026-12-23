@@ -27,6 +27,11 @@ gz() { gzip -9 -n -c "$1" > "$2"; }
   --minify --log-level=warning --outfile="$T/worker.js"
 gz "$T/worker.js" "$T/worker.js.gz"
 
+# Editor: editor.js with CodeMirror 6 (VHDL mode, line numbers, lint marks).
+NODE_PATH="$S/tools/node_modules" "$S/tools/node_modules/.bin/esbuild" "$S/editor.js" --bundle --format=iife \
+  --global-name=VhdlEditor --minify --log-level=warning --outfile="$T/editor.js"
+gz "$T/editor.js" "$T/editor.js.gz"
+
 # netlistsvg (the package's browser bundle) and the ELK layout engine it
 # expects as the global ELK (elkjs's browser bundle, loaded first).
 gz "$S/tools/node_modules/netlistsvg/built/netlistsvg.bundle.js" "$T/netlistsvg.js.gz"
@@ -50,7 +55,7 @@ gz "$T/yosys.wasm" "$T/yosys.wasm.gz"
 mkdir -p "$T/data/ghdl/lib/ghdl" "$T/data/share"
 cp -r "$root"/build/wasi/install/lib/ghdl/{std,ieee,src} "$T/data/ghdl/lib/ghdl/"
 find "$YOSYS_BUILD/share" -maxdepth 1 -type f -exec cp {} "$T/data/share/" \;
-tar --format=ustar --owner=0 --group=0 --sort=name -cf "$T/data.tar" -C "$T/data" ghdl share
+tar --format=ustar --owner=0 --group=0 --sort=name --mtime=@0 -cf "$T/data.tar" -C "$T/data" ghdl share
 gz "$T/data.tar" "$T/data.tar.gz"
 
 # Sources archive: patches, build scripts and glue, this page, licences.
@@ -62,7 +67,7 @@ cp "$root"/wasi-glue/*.c "$A/build/wasi-glue/"
 cp "$root"/scripts/wasi-libghdl-build.sh "$root"/scripts/yosys-wasi-build.sh \
    "$root"/docker/wasi.Dockerfile "$root"/docker/wasm.Dockerfile \
    "$root"/docker/alire-setup.sh "$A/build/"
-cp "$S"/page.html "$S"/page.js "$S"/worker.js "$S"/build.sh "$S"/assemble.py \
+cp "$S"/page.html "$S"/page.js "$S"/worker.js "$S"/editor.js "$S"/build.sh "$S"/assemble.py \
    "$S"/make-skins.py "$A/schematic/"
 cp "$root/ghdl/COPYING.md" "$A/LICENSES/GHDL-GPL-2.0.md"
 cp "$root/yosys/frontends/ghdl/lib/LICENSE" "$A/LICENSES/ghdl-yosys-plugin-GPL-3.0.txt"
@@ -73,9 +78,10 @@ shim=$root/ext/browser_wasi_shim-0.4.2/package
 cp "$shim/LICENSE-MIT" "$A/LICENSES/browser_wasi_shim-MIT.txt"
 cp "$shim/LICENSE-APACHE" "$A/LICENSES/browser_wasi_shim-Apache-2.0.txt"
 cp "$S/tools/node_modules/netlistsvg/LICENSE" "$A/LICENSES/netlistsvg-MIT.txt"
+cp "$S/tools/node_modules/codemirror/LICENSE" "$A/LICENSES/CodeMirror-MIT.txt"
 cp "$S/tools/node_modules/elkjs/LICENSE.md" "$A/LICENSES/elkjs-EPL-1.0.md" 2>/dev/null ||
   cp "$S"/tools/node_modules/elkjs/LICENSE* "$A/LICENSES/elkjs-EPL-1.0.txt"
-tar --format=ustar --owner=0 --group=0 --sort=name -cf "$T/sources.tar" -C "$T/sources" vhdl-schematic-sources
+tar --format=ustar --owner=0 --group=0 --sort=name --mtime=@0 -cf "$T/sources.tar" -C "$T/sources" vhdl-schematic-sources
 gz "$T/sources.tar" "$T/sources.tar.gz"
 
 python3 -I "$S/assemble.py" "$S/page.html" "$S/page.js" "$T" "$OUT"
@@ -87,7 +93,7 @@ mkdir -p "$TD"
 gz "$T/yosys-targets.wasm" "$TD/yosys-targets.wasm.gz"
 mkdir -p "$T/tdata/share"
 for d in $TARGET_DIRS; do cp -r "$TARGETS_BUILD/share/$d" "$T/tdata/share/"; done
-tar --format=ustar --owner=0 --group=0 --sort=name -cf "$T/targets-data.tar" -C "$T/tdata" share
+tar --format=ustar --owner=0 --group=0 --sort=name --mtime=@0 -cf "$T/targets-data.tar" -C "$T/tdata" share
 gz "$T/targets-data.tar" "$TD/targets-data.tar.gz"
 ls -la "$TD" | awk 'NR > 3 {printf "  targets/%-24s %9d\n", $9, $5}'
 ls -la "$T"/*.gz | awk '{printf "  %-22s %9d\n", $9, $5}' | sed "s#$T/##"

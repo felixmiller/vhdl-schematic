@@ -56,7 +56,7 @@ if (!st.ready) process.exit(1);
 let failed = 0;
 async function run(name, { vhdl, top = '', extra = '', expectOk = true }) {
   await page.evaluate(({ vhdl, top, extra }) => {
-    if (vhdl !== null) document.getElementById('vhdl').value = vhdl;
+    if (vhdl !== null) window.schematic.setCode(vhdl);
     document.getElementById('top').value = top;
     document.getElementById('extra').value = extra;
   }, { vhdl, top, extra });
@@ -82,6 +82,28 @@ entity broken is port (a : in std_logic; y : out std_logic); end;
 architecture rtl of broken is begin y <= a and nothing; end;`,
   expectOk: false,
 });
+// Editor: line numbers, VHDL highlighting, GHDL's error marked and
+// reachable from the status line (the error run above left it in place).
+const ed = await page.evaluate(() => {
+  const kw = [...document.querySelectorAll('.cm-content span')].find((e) => e.textContent === 'entity');
+  const plain = document.querySelector('.cm-content .cm-line');
+  const mark = document.querySelector('.cm-lintRange-error');
+  document.getElementById('status').click();
+  const sel = window.getSelection().toString();
+  return {
+    lineNumbers: document.querySelectorAll('.cm-lineNumbers .cm-gutterElement').length,
+    keywordColoured: !!kw && getComputedStyle(kw).color !== getComputedStyle(plain).color,
+    gutterMark: !!document.querySelector('.cm-lint-marker-error'),
+    underlined: mark ? mark.textContent : null,
+    selected: sel,
+  };
+});
+const okEd = ed.lineNumbers >= 3 && ed.keywordColoured && ed.gutterMark && ed.underlined === 'nothing';
+if (!okEd) failed++;
+console.log(`${okEd ? 'ok  ' : 'FAIL'} editor: ${ed.lineNumbers} line numbers, keyword coloured ${ed.keywordColoured}, `
+  + `gutter mark ${ed.gutterMark}, underlined "${ed.underlined}", selected after status click "${ed.selected}"`);
+await page.screenshot({ path: path.join(shots, `${kind}-editor-error.png`) });
+
 await run('hierarchy', {
   vhdl: `library ieee; use ieee.std_logic_1164.all;
 entity half_adder is port (a, b : in std_logic; s, c : out std_logic); end;

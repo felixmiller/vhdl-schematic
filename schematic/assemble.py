@@ -12,6 +12,7 @@ page_html, page_js, build, out = sys.argv[1:5]
 
 EMBED = [
     ("worker-b64", "worker.js.gz"),
+    ("editor-b64", "editor.js.gz"),
     ("elk-b64", "elk.js.gz"),
     ("netlistsvg-b64", "netlistsvg.js.gz"),
     ("skin-colour-b64", "skin-colour.svg.gz"),

@@ -725,3 +725,17 @@ reported upstream yet.
   1.3 / 6.4 s, Gowin 0.7 / 2.7 s, GateMate 0.5 / 1.9 s, Xilinx 18 / 54 s
   (synth_xilinx does far more work). Target module 14.4 MB gzipped, target
   data 0.37 MB.
+
+## Editor (2026-12-23)
+
+`schematic/editor.js`: CodeMirror 6 (`codemirror` 6.0.2 basic setup,
+`@codemirror/legacy-modes` 6.5.5 VHDL mode, `@codemirror/lint` for marks),
+bundled by esbuild as the global `VhdlEditor` (408 kB, 132 kB gzipped; the
+basic setup also brings search, folding and completion). Line numbers,
+VHDL highlighting, Ctrl+Enter runs. GHDL's messages for `design.vhd`
+(`design.vhd:LINE:COL:error|warning|note: text`, columns counted with tabs
+expanded to 8, as GHDL does) become diagnostics: underline of the word at
+the position, a gutter marker, the message on hover; warnings are counted
+in the status line, and a failure in the status line jumps to the first
+error when clicked. Page 6.46 MB. Test: from disk 10 of 10, over HTTP
+18 of 18, Chrome 156 and Firefox 146.
