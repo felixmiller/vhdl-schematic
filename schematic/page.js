@@ -78,6 +78,29 @@ const TARGETS = {
   'gatemate-luttree': { cmd: 'synth_gatemate -noiopad -luttree', binary: 'targets' },
   xilinx: { cmd: 'synth_xilinx -noiopad', binary: 'targets' },
 };
+// Gate sets: flip-flops reduced to plain D flip-flops (enables and
+// synchronous resets become gates), then ABC maps the logic to the gates
+// (NOT is always added). {top} is replaced by " -top <entity>" or nothing.
+const DFF_PLAIN = 'dfflegalize -cell $_DFF_P_ 01 -cell $_DFF_PP0_ 01 -cell $_DFF_PP1_ 01 '
+  + '-cell $_DFFSR_PPP_ 01 -cell $_DLATCH_P_ 01';
+for (const [key, g] of Object.entries({
+  'gates-andor': 'AND,OR', 'gates-simple': 'simple', 'gates-nand': 'NAND', 'gates-nor': 'NOR',
+  'gates-cmos2': 'cmos2', 'gates-all': 'gates',
+})) TARGETS[key] = { cmd: `synth -flatten{top}; ${DFF_PLAIN}; abc -g ${g}; opt_clean`, binary: 'targets' };
+// Standard cells: the usual Yosys ASIC flow with a Liberty file (stripped
+// copies in schematic/liberty, at /share/liberty in the targets data).
+for (const [key, lib] of Object.entries({
+  'cells-cmos': 'cmos_cells.lib',
+  'cells-sky130': 'sky130_fd_sc_hd__tt_025C_1v80.lib',
+  'cells-gf180': 'gf180mcu_fd_sc_mcu7t5v0__tt_025C_5v00.lib',
+  'cells-ihp': 'sg13g2_stdcell_typ_1p20V_25C.lib',
+})) {
+  const L = `/share/liberty/${lib}`;
+  TARGETS[key] = {
+    cmd: `synth -flatten{top}; dfflibmap -liberty ${L}; abc -liberty ${L}; opt_clean; stat -liberty ${L}`,
+    binary: 'targets',
+  };
+}
 
 // Fetch a gzip file, with progress in the status line; returns the
 // uncompressed bytes. (A server may already have removed the gzip layer.)
@@ -106,13 +129,14 @@ function loadTargets() {
   if (!targetsLoading) {
     targetsLoading = (async () => {
       if (location.protocol === 'file:') {
-        throw new Error('the FPGA targets are a separate file that the browser does not load '
+        throw new Error('the synthesis targets are a separate file that the browser does not load '
           + 'for a page opened from disk: use the hosted page or any web server');
       }
       const t0 = performance.now();
-      const wasm = await fetchGz('targets/yosys-targets.wasm.gz', 'FPGA targets');
+      const wasm = await fetchGz('targets/yosys-targets.wasm.gz', 'synthesis targets');
       const data = await fetchGz('targets/targets-data.tar.gz');
-      setStatus('compiling FPGA targets…');
+      state.stdcells = JSON.parse(new TextDecoder().decode(await fetchGz('targets/stdcells.json.gz')));
+      setStatus('compiling synthesis targets…');
       const r = await request({ type: 'load-targets', wasm, data }, [wasm, data]);
       if (r.error) throw new Error(r.error);
       state.targetsMs = performance.now() - t0;
@@ -295,7 +319,133 @@ const MULTI_NOTES = {
   CFGLUT5: 'CFGLUT5: INIT is the power-up content. With CE = 1, each CLK edge shifts '
     + 'CDI into the table (CDO is its top bit), so the function can change at run time.',
 };
+// Boolean functions in Liberty notation: ! and postfix ' (not), ^ (xor),
+// & * or juxtaposition (and), | + (or), constants 0 and 1, in this order of
+// precedence. Returns the evaluator (env: pin -> 0/1) and the pins used.
+function parseBool(src) {
+  const toks = src.match(/[A-Za-z_][\w.[\]]*|[01]|[!'^&*|+()]/g) || [];
+  const vars = new Set();
+  let i = 0;
+  const startsTerm = (t) => t !== undefined && /^[A-Za-z_01(!]/.test(t);
+  function unary() {
+    let a;
+    const t = toks[i++];
+    if (t === '!') {
+      const x = unary();
+      a = (e) => 1 - x(e);
+    } else if (t === '(') {
+      a = or();
+      if (toks[i++] !== ')') throw new Error(`missing ) in ${src}`);
+    } else if (t === '0' || t === '1') {
+      const v = Number(t);
+      a = () => v;
+    } else if (t && /^[A-Za-z_]/.test(t)) {
+      vars.add(t);
+      a = (e) => e[t];
+    } else throw new Error(`cannot read ${src}`);
+    while (toks[i] === "'") {
+      i++;
+      const x = a;
+      a = (e) => 1 - x(e);
+    }
+    return a;
+  }
+  function xor() {
+    let a = unary();
+    while (toks[i] === '^') {
+      i++;
+      const l = a;
+      const r = unary();
+      a = (e) => l(e) ^ r(e);
+    }
+    return a;
+  }
+  function and() {
+    let a = xor();
+    for (;;) {
+      if (toks[i] === '&' || toks[i] === '*') i++;
+      else if (!startsTerm(toks[i])) break;
+      const l = a;
+      const r = xor();
+      a = (e) => l(e) & r(e);
+    }
+    return a;
+  }
+  function or() {
+    let a = and();
+    while (toks[i] === '|' || toks[i] === '+') {
+      i++;
+      const l = a;
+      const r = and();
+      a = (e) => l(e) | r(e);
+    }
+    return a;
+  }
+  const ev = or();
+  if (i !== toks.length) throw new Error(`cannot read ${src}`);
+  return { ev, vars };
+}
+
+// Yosys's internal gates (techlibs/common/simcells.v) in the same notation.
+const GATE_FUNCS = {
+  $_BUF_: 'A', $_NOT_: '!A', $_AND_: 'A&B', $_NAND_: '!(A&B)', $_OR_: 'A|B', $_NOR_: '!(A|B)',
+  $_XOR_: 'A^B', $_XNOR_: '!(A^B)', $_ANDNOT_: 'A&!B', $_ORNOT_: 'A|!B',
+  $_MUX_: '(A&!S)|(B&S)', $_NMUX_: '!((A&!S)|(B&S))',
+  $_AOI3_: '!((A&B)|C)', $_OAI3_: '!((A|B)&C)', $_AOI4_: '!((A&B)|(C&D))', $_OAI4_: '!((A|B)&(C|D))',
+};
+function cellFunctions(type) {
+  const sc = state.stdcells?.[type];
+  if (sc) return sc;
+  const g = GATE_FUNCS[type];
+  return g ? { inputs: ['A', 'B', 'C', 'D', 'S'], outputs: { Y: g } } : null;
+}
+// One function per connected output whose function depends on input pins
+// only (not on a flip-flop's state).
+function decodeFunctions(cell, names, fdef) {
+  const fs = [];
+  for (const [out, fn] of Object.entries(fdef.outputs)) {
+    if (!fn || !cell.connections[out]?.length) continue;
+    let p;
+    try { p = parseBool(fn); } catch (e) { continue; }
+    const pins = fdef.inputs.filter((x) => p.vars.has(x));
+    if (!pins.length || pins.length !== p.vars.size) continue;
+    const bits = [];
+    for (let idx = 0; idx < 2 ** pins.length; idx++) {
+      const env = {};
+      pins.forEach((x, k) => { env[x] = (idx >> k) & 1; });
+      bits.push(p.ev(env));
+    }
+    const f = lutFunction(cell, names, pins, bits, out);
+    if (f) {
+      f.heading = `${out} = ${fn}`;
+      fs.push(f);
+    }
+  }
+  return fs.length ? { ...fs[0], more: fs.slice(1) } : null;
+}
+function stdcellHtml(sc) {
+  const lines = [`library ${sc.lib}${sc.area !== null ? `, area ${sc.area}${sc.lib === 'demo' ? '' : ' µm²'}` : ''}`];
+  const st = sc.ff || sc.latch;
+  if (st) {
+    const [q, qn] = st.vars;
+    lines.push(sc.ff ? `flip-flop: stores ${st.next_state} at the rising edge of ${st.clocked_on}`
+      : `latch: passes ${st.data_in} while ${st.enable} = 1`);
+    if (st.clear) lines.push(`clear (asynchronous, to 0) while ${st.clear}`);
+    if (st.preset) lines.push(`preset (asynchronous, to 1) while ${st.preset}`);
+    lines.push(`${q} = stored value${qn ? `, ${qn} = its inverse` : ''}`);
+  }
+  for (const [out, fn] of Object.entries(sc.outputs)) {
+    if (fn !== null && (st || !cellFunctionUsable(sc, fn))) lines.push(`${out} = ${fn}`);
+    if (sc.three_state?.[out]) lines.push(`${out} is high impedance while ${sc.three_state[out]}`);
+  }
+  return `<h4>Standard cell</h4><p class="note">${lines.map(esc).join('<br>')}</p>`;
+}
+function cellFunctionUsable(sc, fn) {
+  try { return parseBool(fn).vars.size > 0; } catch (e) { return false; }
+}
 function decodeLut(cell, names) {
+  const fdef = cellFunctions(cell.type);
+  if (fdef) return decodeFunctions(cell, names, fdef);
   const multi = MULTI_LUTS[cell.type];
   if (multi) {
     const key = 'INIT';
@@ -346,7 +496,7 @@ function lutFunction(cell, names, pins, bits, outPin) {
     // Unconnected tree inputs: the tables do not depend on them.
     if (b === undefined) return { pin, index: i, constant: 0, signal: 'unconnected' };
     const constant = b === '1' ? 1 : (b === '0' || b === 'x' || b === 'z') ? 0 : null;
-    return { pin, index: i, constant, signal: constant === null ? bitText(names, b) : `'${b}'` };
+    return { pin, index: i, bit: b, constant, signal: constant === null ? bitText(names, b) : `'${b}'` };
   });
   const vars = inputs.filter((x) => x.constant === null);
   const table = [];
@@ -358,7 +508,10 @@ function lutFunction(cell, names, pins, bits, outPin) {
   }
   return {
     inputs, vars, table,
-    output: { pin: outPin, signal: cell.connections[outPin]?.length ? bitText(names, cell.connections[outPin][0]) : 'unconnected' },
+    output: {
+      pin: outPin, bit: cell.connections[outPin]?.[0],
+      signal: cell.connections[outPin]?.length ? bitText(names, cell.connections[outPin][0]) : 'unconnected',
+    },
   };
 }
 
@@ -491,6 +644,8 @@ function showDetails(info) {
       h += `<tr><td>${esc(pin)}${dir ? ` (${dir === 'input' ? 'in' : dir === 'output' ? 'out' : dir})` : ''}</td><td>${esc(bitsText(names, bits))}</td></tr>`;
     }
     h += '</table>';
+    const sc = state.stdcells?.[c.type];
+    if (sc) h += stdcellHtml(sc);
     if (info.lut) h += lutHtml(info.lut);
   }
   $('d-body').innerHTML = h;
@@ -588,11 +743,27 @@ async function draw(json, keepView) {
     for (const bits of Object.values(cell.connections || {})) {
       bits.forEach((b, i) => { if (b === 'z') bits[i] = 'x'; });
     }
+    // Cells mapped from a Liberty file come without port directions, which
+    // netlistsvg needs to draw ports and wires: take them from the library.
+    const sc = state.stdcells?.[cell.type];
+    if (sc && !cell.port_directions) {
+      cell.port_directions = {};
+      for (const p of Object.keys(cell.connections || {})) {
+        cell.port_directions[p] = sc.inputs.includes(p) ? 'input' : p in sc.outputs ? 'output' : 'inout';
+      }
+    }
   }
   // render() logs layout errors and then resolves without a result.
   // netlistsvg changes the netlist it draws (constants become nets of its
   // own): it gets a copy, the details panel keeps the original.
-  const rendered = await netlistsvg.render(currentSkin(), structuredClone({ modules: { [topName]: topModule } }));
+  const drawn = structuredClone({ modules: { [topName]: topModule } });
+  // Standard cells are drawn with their short name (a21oi_1 for
+  // sky130_fd_sc_hd__a21oi_1); the skin knows them by it.
+  for (const c of Object.values(drawn.modules[topName].cells || {})) {
+    const sc = state.stdcells?.[c.type];
+    if (sc) c.type = sc.short;
+  }
+  const rendered = await netlistsvg.render(currentSkin(), drawn);
   // The skin's aliases (primitive names per template) are copied into every
   // cell: not needed in the drawing.
   const svgText = typeof rendered === 'string' ? rendered.replace(/<s:alias\b[^>]*\/>\s*/g, '') : rendered;
@@ -628,7 +799,7 @@ async function show() {
     try {
       await loadTargets();
     } catch (e) {
-      setStatus(`cannot load the FPGA targets: ${e.message}`, true);
+      setStatus(`cannot load the synthesis targets: ${e.message}`, true);
       $('run').disabled = false;
       const result = { status: 'no targets', error: String(e), svg: null };
       state.last = result;
@@ -636,7 +807,9 @@ async function show() {
     }
   }
   const ghdl = `ghdl --std=${$('std').value}${$('synopsys').checked ? ' -fsynopsys' : ''} design.vhd -e${top ? ` ${top}` : ''}`;
-  const step = target.cmd ? `${target.cmd}${top ? ` -top ${top}` : ''}` : 'proc';
+  const topArg = top ? ` -top ${top}` : '';
+  const step = !target.cmd ? 'proc'
+    : target.cmd.includes('{top}') ? target.cmd.replace('{top}', topArg) : `${target.cmd}${topArg}`;
   const script = [ghdl, top ? `hierarchy -top ${top}` : 'hierarchy -auto-top', step, extra,
     'write_json netlist.json'].filter(Boolean).join('; ');
   $('script').textContent = `yosys -p "${script}"`;

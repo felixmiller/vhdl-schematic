@@ -1,0 +1,3841 @@
+/*
+ * Copyright 2022 GlobalFoundries PDK Authors
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *      http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+/* Source: github.com/The-OpenROAD-Project/OpenROAD-flow-scripts at a535bec8a8ea1c271d62033715aa6553ed124e4b, flow/platforms/gf180/lib/gf180mcu_fd_sc_mcu7t5v0__tt_025C_5v00.lib.gz.
+   Stripped by vhdl-schematic's schematic/liberty/liberty.py: timing,
+   power and noise data removed; cell functions and areas unchanged. */
+library (gf180mcu_fd_sc_mcu7t5v0__tt_025C_5v00) {
+  delay_model : table_lookup;
+  time_unit : 1ns;
+  voltage_unit : 1V;
+  current_unit : 1mA;
+  capacitive_load_unit (1, pf);
+  pulling_resistance_unit : 1ohm;
+  leakage_power_unit : 1uW;
+  cell (gf180mcu_fd_sc_mcu7t5v0__addf_1) {
+    area : 72.441600;
+    pin (A) {
+      direction : input;
+    }
+    pin (B) {
+      direction : input;
+    }
+    pin (CI) {
+      direction : input;
+    }
+    pin (CO) {
+      direction : output;
+      function : "((A&B)|(A&CI)|(B&CI))";
+    }
+    pin (S) {
+      direction : output;
+      function : "(A^B^CI)";
+    }
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__addf_2) {
+    area : 79.027200;
+    pin (A) {
+      direction : input;
+    }
+    pin (B) {
+      direction : input;
+    }
+    pin (CI) {
+      direction : input;
+    }
+    pin (CO) {
+      direction : output;
+      function : "((A&B)|(A&CI)|(B&CI))";
+    }
+    pin (S) {
+      direction : output;
+      function : "(A^B^CI)";
+    }
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__addf_4) {
+    area : 96.588800;
+    pin (A) {
+      direction : input;
+    }
+    pin (B) {
+      direction : input;
+    }
+    pin (CI) {
+      direction : input;
+    }
+    pin (CO) {
+      direction : output;
+      function : "((A&B)|(A&CI)|(B&CI))";
+    }
+    pin (S) {
+      direction : output;
+      function : "(A^B^CI)";
+    }
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__addh_1) {
+    area : 39.513600;
+    pin (A) {
+      direction : input;
+    }
+    pin (B) {
+      direction : input;
+    }
+    pin (CO) {
+      direction : output;
+      function : "(A&B)";
+    }
+    pin (S) {
+      direction : output;
+      function : "(A^B)";
+    }
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__addh_2) {
+    area : 48.294400;
+    pin (A) {
+      direction : input;
+    }
+    pin (B) {
+      direction : input;
+    }
+    pin (CO) {
+      direction : output;
+      function : "(A&B)";
+    }
+    pin (S) {
+      direction : output;
+      function : "(A^B)";
+    }
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__addh_4) {
+    area : 87.808000;
+    pin (A) {
+      direction : input;
+    }
+    pin (B) {
+      direction : input;
+    }
+    pin (CO) {
+      direction : output;
+      function : "(A&B)";
+    }
+    pin (S) {
+      direction : output;
+      function : "(A^B)";
+    }
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__and2_1) {
+    area : 17.561600;
+    pin (A1) {
+      direction : input;
+    }
+    pin (A2) {
+      direction : input;
+    }
+    pin (Z) {
+      direction : output;
+      function : "(A1&A2)";
+    }
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__and2_2) {
+    area : 19.756800;
+    pin (A1) {
+      direction : input;
+    }
+    pin (A2) {
+      direction : input;
+    }
+    pin (Z) {
+      direction : output;
+      function : "(A1&A2)";
+    }
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__and2_4) {
+    area : 37.318400;
+    pin (A1) {
+      direction : input;
+    }
+    pin (A2) {
+      direction : input;
+    }
+    pin (Z) {
+      direction : output;
+      function : "(A1&A2)";
+    }
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__and3_1) {
+    area : 21.952000;
+    pin (A1) {
+      direction : input;
+    }
+    pin (A2) {
+      direction : input;
+    }
+    pin (A3) {
+      direction : input;
+    }
+    pin (Z) {
+      direction : output;
+      function : "(A1&A2&A3)";
+    }
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__and3_2) {
+    area : 24.147200;
+    pin (A1) {
+      direction : input;
+    }
+    pin (A2) {
+      direction : input;
+    }
+    pin (A3) {
+      direction : input;
+    }
+    pin (Z) {
+      direction : output;
+      function : "(A1&A2&A3)";
+    }
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__and3_4) {
+    area : 43.904000;
+    pin (A1) {
+      direction : input;
+    }
+    pin (A2) {
+      direction : input;
+    }
+    pin (A3) {
+      direction : input;
+    }
+    pin (Z) {
+      direction : output;
+      function : "(A1&A2&A3)";
+    }
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__and4_1) {
+    area : 24.147200;
+    pin (A1) {
+      direction : input;
+    }
+    pin (A2) {
+      direction : input;
+    }
+    pin (A3) {
+      direction : input;
+    }
+    pin (A4) {
+      direction : input;
+    }
+    pin (Z) {
+      direction : output;
+      function : "(A1&A2&A3&A4)";
+    }
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__and4_2) {
+    area : 28.537600;
+    pin (A1) {
+      direction : input;
+    }
+    pin (A2) {
+      direction : input;
+    }
+    pin (A3) {
+      direction : input;
+    }
+    pin (A4) {
+      direction : input;
+    }
+    pin (Z) {
+      direction : output;
+      function : "(A1&A2&A3&A4)";
+    }
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__and4_4) {
+    area : 52.684800;
+    pin (A1) {
+      direction : input;
+    }
+    pin (A2) {
+      direction : input;
+    }
+    pin (A3) {
+      direction : input;
+    }
+    pin (A4) {
+      direction : input;
+    }
+    pin (Z) {
+      direction : output;
+      function : "(A1&A2&A3&A4)";
+    }
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__antenna) {
+    area : 4.390400;
+    pin (I) {
+      direction : input;
+    }
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__aoi21_1) {
+    area : 17.561600;
+    pin (A1) {
+      direction : input;
+    }
+    pin (A2) {
+      direction : input;
+    }
+    pin (B) {
+      direction : input;
+    }
+    pin (ZN) {
+      direction : output;
+      function : "(((!A1)&(!B))|((!A2)&(!B)))";
+    }
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__aoi21_2) {
+    area : 28.537600;
+    pin (A1) {
+      direction : input;
+    }
+    pin (A2) {
+      direction : input;
+    }
+    pin (B) {
+      direction : input;
+    }
+    pin (ZN) {
+      direction : output;
+      function : "(((!A1)&(!B))|((!A2)&(!B)))";
+    }
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__aoi21_4) {
+    area : 52.684800;
+    pin (A1) {
+      direction : input;
+    }
+    pin (A2) {
+      direction : input;
+    }
+    pin (B) {
+      direction : input;
+    }
+    pin (ZN) {
+      direction : output;
+      function : "(((!A1)&(!B))|((!A2)&(!B)))";
+    }
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__aoi211_1) {
+    area : 21.952000;
+    pin (A1) {
+      direction : input;
+    }
+    pin (A2) {
+      direction : input;
+    }
+    pin (B) {
+      direction : input;
+    }
+    pin (C) {
+      direction : input;
+    }
+    pin (ZN) {
+      direction : output;
+      function : "(((!A1)&(!B)&(!C))|((!A2)&(!B)&(!C)))";
+    }
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__aoi211_2) {
+    area : 37.318400;
+    pin (A1) {
+      direction : input;
+    }
+    pin (A2) {
+      direction : input;
+    }
+    pin (B) {
+      direction : input;
+    }
+    pin (C) {
+      direction : input;
+    }
+    pin (ZN) {
+      direction : output;
+      function : "(((!A1)&(!B)&(!C))|((!A2)&(!B)&(!C)))";
+    }
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__aoi211_4) {
+    area : 79.027200;
+    pin (A1) {
+      direction : input;
+    }
+    pin (A2) {
+      direction : input;
+    }
+    pin (B) {
+      direction : input;
+    }
+    pin (C) {
+      direction : input;
+    }
+    pin (ZN) {
+      direction : output;
+      function : "(((!A1)&(!B)&(!C))|((!A2)&(!B)&(!C)))";
+    }
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__aoi22_1) {
+    area : 19.756800;
+    pin (A1) {
+      direction : input;
+    }
+    pin (A2) {
+      direction : input;
+    }
+    pin (B1) {
+      direction : input;
+    }
+    pin (B2) {
+      direction : input;
+    }
+    pin (ZN) {
+      direction : output;
+      function : "(((!A1)&(!B1))|((!A1)&(!B2))|((!A2)&(!B1))|((!A2)&(!B2)))";
+    }
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__aoi22_2) {
+    area : 35.123200;
+    pin (A1) {
+      direction : input;
+    }
+    pin (A2) {
+      direction : input;
+    }
+    pin (B1) {
+      direction : input;
+    }
+    pin (B2) {
+      direction : input;
+    }
+    pin (ZN) {
+      direction : output;
+      function : "(((!A1)&(!B1))|((!A1)&(!B2))|((!A2)&(!B1))|((!A2)&(!B2)))";
+    }
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__aoi22_4) {
+    area : 70.246400;
+    pin (A1) {
+      direction : input;
+    }
+    pin (A2) {
+      direction : input;
+    }
+    pin (B1) {
+      direction : input;
+    }
+    pin (B2) {
+      direction : input;
+    }
+    pin (ZN) {
+      direction : output;
+      function : "(((!A1)&(!B1))|((!A1)&(!B2))|((!A2)&(!B1))|((!A2)&(!B2)))";
+    }
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__aoi221_1) {
+    area : 24.147200;
+    pin (A1) {
+      direction : input;
+    }
+    pin (A2) {
+      direction : input;
+    }
+    pin (B1) {
+      direction : input;
+    }
+    pin (B2) {
+      direction : input;
+    }
+    pin (C) {
+      direction : input;
+    }
+    pin (ZN) {
+      direction : output;
+      function : "(((!A1)&(!B1)&(!C))|((!A1)&(!B2)&(!C))|((!A2)&(!B1)&(!C))|((!A2)&(!B2)&(!C)))";
+    }
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__aoi221_2) {
+    area : 50.489600;
+    pin (A1) {
+      direction : input;
+    }
+    pin (A2) {
+      direction : input;
+    }
+    pin (B1) {
+      direction : input;
+    }
+    pin (B2) {
+      direction : input;
+    }
+    pin (C) {
+      direction : input;
+    }
+    pin (ZN) {
+      direction : output;
+      function : "(((!A1)&(!B1)&(!C))|((!A1)&(!B2)&(!C))|((!A2)&(!B1)&(!C))|((!A2)&(!B2)&(!C)))";
+    }
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__aoi221_4) {
+    area : 87.808000;
+    pin (A1) {
+      direction : input;
+    }
+    pin (A2) {
+      direction : input;
+    }
+    pin (B1) {
+      direction : input;
+    }
+    pin (B2) {
+      direction : input;
+    }
+    pin (C) {
+      direction : input;
+    }
+    pin (ZN) {
+      direction : output;
+      function : "(((!A1)&(!B1)&(!C))|((!A1)&(!B2)&(!C))|((!A2)&(!B1)&(!C))|((!A2)&(!B2)&(!C)))";
+    }
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__aoi222_1) {
+    area : 30.732800;
+    pin (A1) {
+      direction : input;
+    }
+    pin (A2) {
+      direction : input;
+    }
+    pin (B1) {
+      direction : input;
+    }
+    pin (B2) {
+      direction : input;
+    }
+    pin (C1) {
+      direction : input;
+    }
+    pin (C2) {
+      direction : input;
+    }
+    pin (ZN) {
+      direction : output;
+      function : "(((!A1)&(!B1)&(!C1))|((!A1)&(!B1)&(!C2))|((!A1)&(!B2)&(!C1))|((!A1)&(!B2)&(!C2))|((!A2)&(!B1)&(!C1))|((!A2)&(!B1)&(!C2))|((!A2)&(!B2)&(!C1))|((!A2)&(!B2)&(!C2)))";
+    }
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__aoi222_2) {
+    area : 54.880000;
+    pin (A1) {
+      direction : input;
+    }
+    pin (A2) {
+      direction : input;
+    }
+    pin (B1) {
+      direction : input;
+    }
+    pin (B2) {
+      direction : input;
+    }
+    pin (C1) {
+      direction : input;
+    }
+    pin (C2) {
+      direction : input;
+    }
+    pin (ZN) {
+      direction : output;
+      function : "(((!A1)&(!B1)&(!C1))|((!A1)&(!B1)&(!C2))|((!A1)&(!B2)&(!C1))|((!A1)&(!B2)&(!C2))|((!A2)&(!B1)&(!C1))|((!A2)&(!B1)&(!C2))|((!A2)&(!B2)&(!C1))|((!A2)&(!B2)&(!C2)))";
+    }
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__aoi222_4) {
+    area : 103.174400;
+    pin (A1) {
+      direction : input;
+    }
+    pin (A2) {
+      direction : input;
+    }
+    pin (B1) {
+      direction : input;
+    }
+    pin (B2) {
+      direction : input;
+    }
+    pin (C1) {
+      direction : input;
+    }
+    pin (C2) {
+      direction : input;
+    }
+    pin (ZN) {
+      direction : output;
+      function : "(((!A1)&(!B1)&(!C1))|((!A1)&(!B1)&(!C2))|((!A1)&(!B2)&(!C1))|((!A1)&(!B2)&(!C2))|((!A2)&(!B1)&(!C1))|((!A2)&(!B1)&(!C2))|((!A2)&(!B2)&(!C1))|((!A2)&(!B2)&(!C2)))";
+    }
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__buf_12) {
+    area : 83.417600;
+    pin (I) {
+      direction : input;
+    }
+    pin (Z) {
+      direction : output;
+      function : "I";
+    }
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__buf_16) {
+    area : 109.760000;
+    pin (I) {
+      direction : input;
+    }
+    pin (Z) {
+      direction : output;
+      function : "I";
+    }
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__buf_1) {
+    area : 13.171200;
+    pin (I) {
+      direction : input;
+    }
+    pin (Z) {
+      direction : output;
+      function : "I";
+    }
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__buf_20) {
+    area : 136.102400;
+    pin (I) {
+      direction : input;
+    }
+    pin (Z) {
+      direction : output;
+      function : "I";
+    }
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__buf_2) {
+    area : 17.561600;
+    pin (I) {
+      direction : input;
+    }
+    pin (Z) {
+      direction : output;
+      function : "I";
+    }
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__buf_3) {
+    area : 21.952000;
+    pin (I) {
+      direction : input;
+    }
+    pin (Z) {
+      direction : output;
+      function : "I";
+    }
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__buf_4) {
+    area : 30.732800;
+    pin (I) {
+      direction : input;
+    }
+    pin (Z) {
+      direction : output;
+      function : "I";
+    }
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__buf_8) {
+    area : 57.075200;
+    pin (I) {
+      direction : input;
+    }
+    pin (Z) {
+      direction : output;
+      function : "I";
+    }
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__bufz_12) {
+    area : 100.979200;
+    pin (EN) {
+      direction : input;
+    }
+    pin (I) {
+      direction : input;
+    }
+    pin (Z) {
+      direction : output;
+      function : "I";
+      three_state : "(!EN)";
+    }
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__bufz_16) {
+    area : 127.321600;
+    pin (EN) {
+      direction : input;
+    }
+    pin (I) {
+      direction : input;
+    }
+    pin (Z) {
+      direction : output;
+      function : "I";
+      three_state : "(!EN)";
+    }
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__bufz_1) {
+    area : 30.732800;
+    pin (EN) {
+      direction : input;
+    }
+    pin (I) {
+      direction : input;
+    }
+    pin (Z) {
+      direction : output;
+      function : "I";
+      three_state : "(!EN)";
+    }
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__bufz_2) {
+    area : 32.928000;
+    pin (EN) {
+      direction : input;
+    }
+    pin (I) {
+      direction : input;
+    }
+    pin (Z) {
+      direction : output;
+      function : "I";
+      three_state : "(!EN)";
+    }
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__bufz_3) {
+    area : 43.904000;
+    pin (EN) {
+      direction : input;
+    }
+    pin (I) {
+      direction : input;
+    }
+    pin (Z) {
+      direction : output;
+      function : "I";
+      three_state : "(!EN)";
+    }
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__bufz_4) {
+    area : 48.294400;
+    pin (EN) {
+      direction : input;
+    }
+    pin (I) {
+      direction : input;
+    }
+    pin (Z) {
+      direction : output;
+      function : "I";
+      three_state : "(!EN)";
+    }
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__bufz_8) {
+    area : 74.636800;
+    pin (EN) {
+      direction : input;
+    }
+    pin (I) {
+      direction : input;
+    }
+    pin (Z) {
+      direction : output;
+      function : "I";
+      three_state : "(!EN)";
+    }
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__clkbuf_12) {
+    area : 83.417600;
+    pin (I) {
+      direction : input;
+    }
+    pin (Z) {
+      direction : output;
+      function : "I";
+    }
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__clkbuf_16) {
+    area : 109.760000;
+    pin (I) {
+      direction : input;
+    }
+    pin (Z) {
+      direction : output;
+      function : "I";
+    }
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__clkbuf_1) {
+    area : 13.171200;
+    pin (I) {
+      direction : input;
+    }
+    pin (Z) {
+      direction : output;
+      function : "I";
+    }
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__clkbuf_20) {
+    area : 136.102400;
+    pin (I) {
+      direction : input;
+    }
+    pin (Z) {
+      direction : output;
+      function : "I";
+    }
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__clkbuf_2) {
+    area : 17.561600;
+    pin (I) {
+      direction : input;
+    }
+    pin (Z) {
+      direction : output;
+      function : "I";
+    }
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__clkbuf_3) {
+    area : 30.732800;
+    pin (I) {
+      direction : input;
+    }
+    pin (Z) {
+      direction : output;
+      function : "I";
+    }
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__clkbuf_4) {
+    area : 30.732800;
+    pin (I) {
+      direction : input;
+    }
+    pin (Z) {
+      direction : output;
+      function : "I";
+    }
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__clkbuf_8) {
+    area : 57.075200;
+    pin (I) {
+      direction : input;
+    }
+    pin (Z) {
+      direction : output;
+      function : "I";
+    }
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__clkinv_12) {
+    area : 57.075200;
+    pin (I) {
+      direction : input;
+    }
+    pin (ZN) {
+      direction : output;
+      function : "(!I)";
+    }
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__clkinv_16) {
+    area : 74.636800;
+    pin (I) {
+      direction : input;
+    }
+    pin (ZN) {
+      direction : output;
+      function : "(!I)";
+    }
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__clkinv_1) {
+    area : 8.780800;
+    pin (I) {
+      direction : input;
+    }
+    pin (ZN) {
+      direction : output;
+      function : "(!I)";
+    }
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__clkinv_20) {
+    area : 92.198400;
+    pin (I) {
+      direction : input;
+    }
+    pin (ZN) {
+      direction : output;
+      function : "(!I)";
+    }
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__clkinv_2) {
+    area : 13.171200;
+    pin (I) {
+      direction : input;
+    }
+    pin (ZN) {
+      direction : output;
+      function : "(!I)";
+    }
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__clkinv_3) {
+    area : 17.561600;
+    pin (I) {
+      direction : input;
+    }
+    pin (ZN) {
+      direction : output;
+      function : "(!I)";
+    }
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__clkinv_4) {
+    area : 21.952000;
+    pin (I) {
+      direction : input;
+    }
+    pin (ZN) {
+      direction : output;
+      function : "(!I)";
+    }
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__clkinv_8) {
+    area : 39.513600;
+    pin (I) {
+      direction : input;
+    }
+    pin (ZN) {
+      direction : output;
+      function : "(!I)";
+    }
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__dffnq_1) {
+    area : 65.856000;
+    ff (IQ1, IQN1) {
+      clocked_on : "(!CLKN)";
+      next_state : "D";
+    }
+    pin (CLKN) {
+      clock : true;
+      direction : input;
+    }
+    pin (D) {
+      direction : input;
+    }
+    pin (Q) {
+      direction : output;
+      function : "IQ1";
+    }
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__dffnq_2) {
+    area : 72.441600;
+    ff (IQ1, IQN1) {
+      clocked_on : "(!CLKN)";
+      next_state : "D";
+    }
+    pin (CLKN) {
+      clock : true;
+      direction : input;
+    }
+    pin (D) {
+      direction : input;
+    }
+    pin (Q) {
+      direction : output;
+      function : "IQ1";
+    }
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__dffnq_4) {
+    area : 83.417600;
+    ff (IQ1, IQN1) {
+      clocked_on : "(!CLKN)";
+      next_state : "D";
+    }
+    pin (CLKN) {
+      clock : true;
+      direction : input;
+    }
+    pin (D) {
+      direction : input;
+    }
+    pin (Q) {
+      direction : output;
+      function : "IQ1";
+    }
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__dffnrnq_1) {
+    area : 74.636800;
+    ff (IQ1, IQN1) {
+      clocked_on : "(!CLKN)";
+      next_state : "D";
+      clear : "(!RN)";
+    }
+    pin (CLKN) {
+      clock : true;
+      direction : input;
+    }
+    pin (D) {
+      direction : input;
+    }
+    pin (Q) {
+      direction : output;
+      function : "IQ1";
+    }
+    pin (RN) {
+      direction : input;
+    }
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__dffnrnq_2) {
+    area : 79.027200;
+    ff (IQ1, IQN1) {
+      clocked_on : "(!CLKN)";
+      next_state : "D";
+      clear : "(!RN)";
+    }
+    pin (CLKN) {
+      clock : true;
+      direction : input;
+    }
+    pin (D) {
+      direction : input;
+    }
+    pin (Q) {
+      direction : output;
+      function : "IQ1";
+    }
+    pin (RN) {
+      direction : input;
+    }
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__dffnrnq_4) {
+    area : 87.808000;
+    ff (IQ1, IQN1) {
+      clocked_on : "(!CLKN)";
+      next_state : "D";
+      clear : "(!RN)";
+    }
+    pin (CLKN) {
+      clock : true;
+      direction : input;
+    }
+    pin (D) {
+      direction : input;
+    }
+    pin (Q) {
+      direction : output;
+      function : "IQ1";
+    }
+    pin (RN) {
+      direction : input;
+    }
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__dffnrsnq_1) {
+    area : 94.393600;
+    ff (IQ1, IQN1) {
+      clocked_on : "(!CLKN)";
+      next_state : "D";
+      clear : "(!RN)";
+      preset : "(!SETN)";
+      clear_preset_var1 : L;
+      clear_preset_var2 : H;
+    }
+    pin (CLKN) {
+      clock : true;
+      direction : input;
+    }
+    pin (D) {
+      direction : input;
+    }
+    pin (Q) {
+      direction : output;
+      function : "IQ1";
+    }
+    pin (RN) {
+      direction : input;
+    }
+    pin (SETN) {
+      direction : input;
+    }
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__dffnrsnq_2) {
+    area : 98.784000;
+    ff (IQ1, IQN1) {
+      clocked_on : "(!CLKN)";
+      next_state : "D";
+      clear : "(!RN)";
+      preset : "(!SETN)";
+      clear_preset_var1 : L;
+      clear_preset_var2 : H;
+    }
+    pin (CLKN) {
+      clock : true;
+      direction : input;
+    }
+    pin (D) {
+      direction : input;
+    }
+    pin (Q) {
+      direction : output;
+      function : "IQ1";
+    }
+    pin (RN) {
+      direction : input;
+    }
+    pin (SETN) {
+      direction : input;
+    }
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__dffnrsnq_4) {
+    area : 107.564800;
+    ff (IQ1, IQN1) {
+      clocked_on : "(!CLKN)";
+      next_state : "D";
+      clear : "(!RN)";
+      preset : "(!SETN)";
+      clear_preset_var1 : L;
+      clear_preset_var2 : H;
+    }
+    pin (CLKN) {
+      clock : true;
+      direction : input;
+    }
+    pin (D) {
+      direction : input;
+    }
+    pin (Q) {
+      direction : output;
+      function : "IQ1";
+    }
+    pin (RN) {
+      direction : input;
+    }
+    pin (SETN) {
+      direction : input;
+    }
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__dffnsnq_1) {
+    area : 79.027200;
+    ff (IQ1, IQN1) {
+      clocked_on : "(!CLKN)";
+      next_state : "D";
+      preset : "(!SETN)";
+    }
+    pin (CLKN) {
+      clock : true;
+      direction : input;
+    }
+    pin (D) {
+      direction : input;
+    }
+    pin (Q) {
+      direction : output;
+      function : "IQ1";
+    }
+    pin (SETN) {
+      direction : input;
+    }
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__dffnsnq_2) {
+    area : 83.417600;
+    ff (IQ1, IQN1) {
+      clocked_on : "(!CLKN)";
+      next_state : "D";
+      preset : "(!SETN)";
+    }
+    pin (CLKN) {
+      clock : true;
+      direction : input;
+    }
+    pin (D) {
+      direction : input;
+    }
+    pin (Q) {
+      direction : output;
+      function : "IQ1";
+    }
+    pin (SETN) {
+      direction : input;
+    }
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__dffnsnq_4) {
+    area : 92.198400;
+    ff (IQ1, IQN1) {
+      clocked_on : "(!CLKN)";
+      next_state : "D";
+      preset : "(!SETN)";
+    }
+    pin (CLKN) {
+      clock : true;
+      direction : input;
+    }
+    pin (D) {
+      direction : input;
+    }
+    pin (Q) {
+      direction : output;
+      function : "IQ1";
+    }
+    pin (SETN) {
+      direction : input;
+    }
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__dffq_1) {
+    area : 63.660800;
+    ff (IQ1, IQN1) {
+      clocked_on : "CLK";
+      next_state : "D";
+    }
+    pin (CLK) {
+      clock : true;
+      direction : input;
+    }
+    pin (D) {
+      direction : input;
+    }
+    pin (Q) {
+      direction : output;
+      function : "IQ1";
+    }
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__dffq_2) {
+    area : 68.051200;
+    ff (IQ1, IQN1) {
+      clocked_on : "CLK";
+      next_state : "D";
+    }
+    pin (CLK) {
+      clock : true;
+      direction : input;
+    }
+    pin (D) {
+      direction : input;
+    }
+    pin (Q) {
+      direction : output;
+      function : "IQ1";
+    }
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__dffq_4) {
+    area : 79.027200;
+    ff (IQ1, IQN1) {
+      clocked_on : "CLK";
+      next_state : "D";
+    }
+    pin (CLK) {
+      clock : true;
+      direction : input;
+    }
+    pin (D) {
+      direction : input;
+    }
+    pin (Q) {
+      direction : output;
+      function : "IQ1";
+    }
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__dffrnq_1) {
+    area : 74.636800;
+    ff (IQ1, IQN1) {
+      clocked_on : "CLK";
+      next_state : "D";
+      clear : "(!RN)";
+    }
+    pin (CLK) {
+      clock : true;
+      direction : input;
+    }
+    pin (D) {
+      direction : input;
+    }
+    pin (Q) {
+      direction : output;
+      function : "IQ1";
+    }
+    pin (RN) {
+      direction : input;
+    }
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__dffrnq_2) {
+    area : 79.027200;
+    ff (IQ1, IQN1) {
+      clocked_on : "CLK";
+      next_state : "D";
+      clear : "(!RN)";
+    }
+    pin (CLK) {
+      clock : true;
+      direction : input;
+    }
+    pin (D) {
+      direction : input;
+    }
+    pin (Q) {
+      direction : output;
+      function : "IQ1";
+    }
+    pin (RN) {
+      direction : input;
+    }
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__dffrnq_4) {
+    area : 87.808000;
+    ff (IQ1, IQN1) {
+      clocked_on : "CLK";
+      next_state : "D";
+      clear : "(!RN)";
+    }
+    pin (CLK) {
+      clock : true;
+      direction : input;
+    }
+    pin (D) {
+      direction : input;
+    }
+    pin (Q) {
+      direction : output;
+      function : "IQ1";
+    }
+    pin (RN) {
+      direction : input;
+    }
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__dffrsnq_1) {
+    area : 85.612800;
+    ff (IQ1, IQN1) {
+      clocked_on : "CLK";
+      next_state : "D";
+      clear : "(!RN)";
+      preset : "(!SETN)";
+      clear_preset_var1 : L;
+      clear_preset_var2 : H;
+    }
+    pin (CLK) {
+      clock : true;
+      direction : input;
+    }
+    pin (D) {
+      direction : input;
+    }
+    pin (Q) {
+      direction : output;
+      function : "IQ1";
+    }
+    pin (RN) {
+      direction : input;
+    }
+    pin (SETN) {
+      direction : input;
+    }
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__dffrsnq_2) {
+    area : 90.003200;
+    ff (IQ1, IQN1) {
+      clocked_on : "CLK";
+      next_state : "D";
+      clear : "(!RN)";
+      preset : "(!SETN)";
+      clear_preset_var1 : L;
+      clear_preset_var2 : H;
+    }
+    pin (CLK) {
+      clock : true;
+      direction : input;
+    }
+    pin (D) {
+      direction : input;
+    }
+    pin (Q) {
+      direction : output;
+      function : "IQ1";
+    }
+    pin (RN) {
+      direction : input;
+    }
+    pin (SETN) {
+      direction : input;
+    }
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__dffrsnq_4) {
+    area : 98.784000;
+    ff (IQ1, IQN1) {
+      clocked_on : "CLK";
+      next_state : "D";
+      clear : "(!RN)";
+      preset : "(!SETN)";
+      clear_preset_var1 : L;
+      clear_preset_var2 : H;
+    }
+    pin (CLK) {
+      clock : true;
+      direction : input;
+    }
+    pin (D) {
+      direction : input;
+    }
+    pin (Q) {
+      direction : output;
+      function : "IQ1";
+    }
+    pin (RN) {
+      direction : input;
+    }
+    pin (SETN) {
+      direction : input;
+    }
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__dffsnq_1) {
+    area : 79.027200;
+    ff (IQ1, IQN1) {
+      clocked_on : "CLK";
+      next_state : "D";
+      preset : "(!SETN)";
+    }
+    pin (CLK) {
+      clock : true;
+      direction : input;
+    }
+    pin (D) {
+      direction : input;
+    }
+    pin (Q) {
+      direction : output;
+      function : "IQ1";
+    }
+    pin (SETN) {
+      direction : input;
+    }
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__dffsnq_2) {
+    area : 83.417600;
+    ff (IQ1, IQN1) {
+      clocked_on : "CLK";
+      next_state : "D";
+      preset : "(!SETN)";
+    }
+    pin (CLK) {
+      clock : true;
+      direction : input;
+    }
+    pin (D) {
+      direction : input;
+    }
+    pin (Q) {
+      direction : output;
+      function : "IQ1";
+    }
+    pin (SETN) {
+      direction : input;
+    }
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__dffsnq_4) {
+    area : 94.393600;
+    ff (IQ1, IQN1) {
+      clocked_on : "CLK";
+      next_state : "D";
+      preset : "(!SETN)";
+    }
+    pin (CLK) {
+      clock : true;
+      direction : input;
+    }
+    pin (D) {
+      direction : input;
+    }
+    pin (Q) {
+      direction : output;
+      function : "IQ1";
+    }
+    pin (SETN) {
+      direction : input;
+    }
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__dlya_1) {
+    area : 24.147200;
+    pin (I) {
+      direction : input;
+    }
+    pin (Z) {
+      direction : output;
+      function : "I";
+    }
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__dlya_2) {
+    area : 28.537600;
+    pin (I) {
+      direction : input;
+    }
+    pin (Z) {
+      direction : output;
+      function : "I";
+    }
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__dlya_4) {
+    area : 37.318400;
+    pin (I) {
+      direction : input;
+    }
+    pin (Z) {
+      direction : output;
+      function : "I";
+    }
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__dlyb_1) {
+    area : 35.123200;
+    pin (I) {
+      direction : input;
+    }
+    pin (Z) {
+      direction : output;
+      function : "I";
+    }
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__dlyb_2) {
+    area : 39.513600;
+    pin (I) {
+      direction : input;
+    }
+    pin (Z) {
+      direction : output;
+      function : "I";
+    }
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__dlyb_4) {
+    area : 48.294400;
+    pin (I) {
+      direction : input;
+    }
+    pin (Z) {
+      direction : output;
+      function : "I";
+    }
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__dlyc_1) {
+    area : 54.880000;
+    pin (I) {
+      direction : input;
+    }
+    pin (Z) {
+      direction : output;
+      function : "I";
+    }
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__dlyc_2) {
+    area : 59.270400;
+    pin (I) {
+      direction : input;
+    }
+    pin (Z) {
+      direction : output;
+      function : "I";
+    }
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__dlyc_4) {
+    area : 68.051200;
+    pin (I) {
+      direction : input;
+    }
+    pin (Z) {
+      direction : output;
+      function : "I";
+    }
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__dlyd_1) {
+    area : 74.636800;
+    pin (I) {
+      direction : input;
+    }
+    pin (Z) {
+      direction : output;
+      function : "I";
+    }
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__dlyd_2) {
+    area : 79.027200;
+    pin (I) {
+      direction : input;
+    }
+    pin (Z) {
+      direction : output;
+      function : "I";
+    }
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__dlyd_4) {
+    area : 87.808000;
+    pin (I) {
+      direction : input;
+    }
+    pin (Z) {
+      direction : output;
+      function : "I";
+    }
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__endcap) {
+    area : 4.390400;
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__fill_16) {
+    area : 35.123200;
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__fill_1) {
+    area : 2.195200;
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__fill_2) {
+    area : 4.390400;
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__fill_32) {
+    area : 70.246400;
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__fill_4) {
+    area : 8.780800;
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__fill_64) {
+    area : 140.492800;
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__fill_8) {
+    area : 17.561600;
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__fillcap_16) {
+    area : 35.123200;
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__fillcap_32) {
+    area : 70.246400;
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__fillcap_4) {
+    area : 8.780800;
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__fillcap_64) {
+    area : 140.492800;
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__fillcap_8) {
+    area : 17.561600;
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__filltie) {
+    area : 4.390400;
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__hold) {
+    area : 19.756800;
+    pin (Z) {
+      direction : inout;
+      function : "Z";
+      three_state : "1";
+    }
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__icgtn_1) {
+    area : 68.051200;
+    statetable ("CLKN E TE", "IQ3 IQN3") {
+      table : "H L L : - - : L H,                H H - : - - : H L,                H - H : - - : H L,                L - - : - - : N N";
+    }
+    pin (CLKN) {
+      clock : true;
+      direction : input;
+    }
+    pin (E) {
+      direction : input;
+    }
+    pin (IQ3) {
+      direction : internal;
+      internal_node : IQ3;
+    }
+    pin (IQN3) {
+      direction : internal;
+      internal_node : IQN3;
+    }
+    pin (Q) {
+      direction : output;
+      state_function : "(CLKN|(!IQ3))";
+    }
+    pin (TE) {
+      direction : input;
+    }
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__icgtn_2) {
+    area : 72.441600;
+    statetable ("CLKN E TE", "IQ3 IQN3") {
+      table : "H L L : - - : L H,                H H - : - - : H L,                H - H : - - : H L,                L - - : - - : N N";
+    }
+    pin (CLKN) {
+      clock : true;
+      direction : input;
+    }
+    pin (E) {
+      direction : input;
+    }
+    pin (IQ3) {
+      direction : internal;
+      internal_node : IQ3;
+    }
+    pin (IQN3) {
+      direction : internal;
+      internal_node : IQN3;
+    }
+    pin (Q) {
+      direction : output;
+      state_function : "(CLKN|(!IQ3))";
+    }
+    pin (TE) {
+      direction : input;
+    }
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__icgtn_4) {
+    area : 81.222400;
+    statetable ("CLKN E TE", "IQ3 IQN3") {
+      table : "H L L : - - : L H,                H H - : - - : H L,                H - H : - - : H L,                L - - : - - : N N";
+    }
+    pin (CLKN) {
+      clock : true;
+      direction : input;
+    }
+    pin (E) {
+      direction : input;
+    }
+    pin (IQ3) {
+      direction : internal;
+      internal_node : IQ3;
+    }
+    pin (IQN3) {
+      direction : internal;
+      internal_node : IQN3;
+    }
+    pin (Q) {
+      direction : output;
+      state_function : "(CLKN|(!IQ3))";
+    }
+    pin (TE) {
+      direction : input;
+    }
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__icgtp_1) {
+    area : 61.465600;
+    statetable ("CLK E TE", "IQ2 IQN2") {
+      table : "L L L : - - : L H,                L H - : - - : H L,                L - H : - - : H L,                H - - : - - : N N";
+    }
+    pin (CLK) {
+      clock : true;
+      direction : input;
+    }
+    pin (E) {
+      direction : input;
+    }
+    pin (IQ2) {
+      direction : internal;
+      internal_node : IQ2;
+    }
+    pin (IQN2) {
+      direction : internal;
+      internal_node : IQN2;
+    }
+    pin (Q) {
+      direction : output;
+      state_function : "(CLK&IQ2)";
+    }
+    pin (TE) {
+      direction : input;
+    }
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__icgtp_2) {
+    area : 65.856000;
+    statetable ("CLK E TE", "IQ2 IQN2") {
+      table : "L L L : - - : L H,                L H - : - - : H L,                L - H : - - : H L,                H - - : - - : N N";
+    }
+    pin (CLK) {
+      clock : true;
+      direction : input;
+    }
+    pin (E) {
+      direction : input;
+    }
+    pin (IQ2) {
+      direction : internal;
+      internal_node : IQ2;
+    }
+    pin (IQN2) {
+      direction : internal;
+      internal_node : IQN2;
+    }
+    pin (Q) {
+      direction : output;
+      state_function : "(CLK&IQ2)";
+    }
+    pin (TE) {
+      direction : input;
+    }
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__icgtp_4) {
+    area : 74.636800;
+    statetable ("CLK E TE", "IQ2 IQN2") {
+      table : "L L L : - - : L H,                L H - : - - : H L,                L - H : - - : H L,                H - - : - - : N N";
+    }
+    pin (CLK) {
+      clock : true;
+      direction : input;
+    }
+    pin (E) {
+      direction : input;
+    }
+    pin (IQ2) {
+      direction : internal;
+      internal_node : IQ2;
+    }
+    pin (IQN2) {
+      direction : internal;
+      internal_node : IQN2;
+    }
+    pin (Q) {
+      direction : output;
+      state_function : "(CLK&IQ2)";
+    }
+    pin (TE) {
+      direction : input;
+    }
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__inv_12) {
+    area : 57.075200;
+    pin (I) {
+      direction : input;
+    }
+    pin (ZN) {
+      direction : output;
+      function : "(!I)";
+    }
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__inv_16) {
+    area : 74.636800;
+    pin (I) {
+      direction : input;
+    }
+    pin (ZN) {
+      direction : output;
+      function : "(!I)";
+    }
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__inv_1) {
+    area : 8.780800;
+    pin (I) {
+      direction : input;
+    }
+    pin (ZN) {
+      direction : output;
+      function : "(!I)";
+    }
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__inv_20) {
+    area : 92.198400;
+    pin (I) {
+      direction : input;
+    }
+    pin (ZN) {
+      direction : output;
+      function : "(!I)";
+    }
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__inv_2) {
+    area : 13.171200;
+    pin (I) {
+      direction : input;
+    }
+    pin (ZN) {
+      direction : output;
+      function : "(!I)";
+    }
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__inv_3) {
+    area : 17.561600;
+    pin (I) {
+      direction : input;
+    }
+    pin (ZN) {
+      direction : output;
+      function : "(!I)";
+    }
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__inv_4) {
+    area : 21.952000;
+    pin (I) {
+      direction : input;
+    }
+    pin (ZN) {
+      direction : output;
+      function : "(!I)";
+    }
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__inv_8) {
+    area : 39.513600;
+    pin (I) {
+      direction : input;
+    }
+    pin (ZN) {
+      direction : output;
+      function : "(!I)";
+    }
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__invz_12) {
+    area : 118.540800;
+    pin (EN) {
+      direction : input;
+    }
+    pin (I) {
+      direction : input;
+    }
+    pin (ZN) {
+      direction : output;
+      function : "(!I)";
+      three_state : "(!EN)";
+    }
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__invz_16) {
+    area : 153.664000;
+    pin (EN) {
+      direction : input;
+    }
+    pin (I) {
+      direction : input;
+    }
+    pin (ZN) {
+      direction : output;
+      function : "(!I)";
+      three_state : "(!EN)";
+    }
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__invz_1) {
+    area : 37.318400;
+    pin (EN) {
+      direction : input;
+    }
+    pin (I) {
+      direction : input;
+    }
+    pin (ZN) {
+      direction : output;
+      function : "(!I)";
+      three_state : "(!EN)";
+    }
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__invz_2) {
+    area : 37.318400;
+    pin (EN) {
+      direction : input;
+    }
+    pin (I) {
+      direction : input;
+    }
+    pin (ZN) {
+      direction : output;
+      function : "(!I)";
+      three_state : "(!EN)";
+    }
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__invz_3) {
+    area : 50.489600;
+    pin (EN) {
+      direction : input;
+    }
+    pin (I) {
+      direction : input;
+    }
+    pin (ZN) {
+      direction : output;
+      function : "(!I)";
+      three_state : "(!EN)";
+    }
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__invz_4) {
+    area : 52.684800;
+    pin (EN) {
+      direction : input;
+    }
+    pin (I) {
+      direction : input;
+    }
+    pin (ZN) {
+      direction : output;
+      function : "(!I)";
+      three_state : "(!EN)";
+    }
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__invz_8) {
+    area : 85.612800;
+    pin (EN) {
+      direction : input;
+    }
+    pin (I) {
+      direction : input;
+    }
+    pin (ZN) {
+      direction : output;
+      function : "(!I)";
+      three_state : "(!EN)";
+    }
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__latq_1) {
+    area : 43.904000;
+    latch (IQ1, IQN1) {
+      enable : "E";
+      data_in : "(!D)";
+    }
+    pin (D) {
+      direction : input;
+    }
+    pin (E) {
+      clock : true;
+      direction : input;
+    }
+    pin (Q) {
+      direction : output;
+      function : "IQN1";
+    }
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__latq_2) {
+    area : 48.294400;
+    latch (IQ1, IQN1) {
+      enable : "E";
+      data_in : "(!D)";
+    }
+    pin (D) {
+      direction : input;
+    }
+    pin (E) {
+      clock : true;
+      direction : input;
+    }
+    pin (Q) {
+      direction : output;
+      function : "IQN1";
+    }
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__latq_4) {
+    area : 61.465600;
+    latch (IQ1, IQN1) {
+      enable : "E";
+      data_in : "(!D)";
+    }
+    pin (D) {
+      direction : input;
+    }
+    pin (E) {
+      clock : true;
+      direction : input;
+    }
+    pin (Q) {
+      direction : output;
+      function : "IQN1";
+    }
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__latrnq_1) {
+    area : 48.294400;
+    latch (IQ2, IQN2) {
+      enable : "E";
+      data_in : "D";
+      clear : "(!RN)";
+    }
+    pin (D) {
+      direction : input;
+    }
+    pin (E) {
+      clock : true;
+      direction : input;
+    }
+    pin (Q) {
+      direction : output;
+      function : "IQ2";
+    }
+    pin (RN) {
+      direction : input;
+    }
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__latrnq_2) {
+    area : 52.684800;
+    latch (IQ2, IQN2) {
+      enable : "E";
+      data_in : "D";
+      clear : "(!RN)";
+    }
+    pin (D) {
+      direction : input;
+    }
+    pin (E) {
+      clock : true;
+      direction : input;
+    }
+    pin (Q) {
+      direction : output;
+      function : "IQ2";
+    }
+    pin (RN) {
+      direction : input;
+    }
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__latrnq_4) {
+    area : 68.051200;
+    latch (IQ2, IQN2) {
+      enable : "E";
+      data_in : "D";
+      clear : "(!RN)";
+    }
+    pin (D) {
+      direction : input;
+    }
+    pin (E) {
+      clock : true;
+      direction : input;
+    }
+    pin (Q) {
+      direction : output;
+      function : "IQ2";
+    }
+    pin (RN) {
+      direction : input;
+    }
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__latrsnq_1) {
+    area : 52.684800;
+    latch (IQ2, IQN2) {
+      enable : "E";
+      data_in : "D";
+      clear : "(!RN)";
+      preset : "(!SETN)";
+      clear_preset_var1 : H;
+      clear_preset_var2 : L;
+    }
+    pin (D) {
+      direction : input;
+    }
+    pin (E) {
+      clock : true;
+      direction : input;
+    }
+    pin (Q) {
+      direction : output;
+      function : "IQ2";
+    }
+    pin (RN) {
+      direction : input;
+    }
+    pin (SETN) {
+      direction : input;
+    }
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__latrsnq_2) {
+    area : 54.880000;
+    latch (IQ2, IQN2) {
+      enable : "E";
+      data_in : "D";
+      clear : "(!RN)";
+      preset : "(!SETN)";
+      clear_preset_var1 : H;
+      clear_preset_var2 : L;
+    }
+    pin (D) {
+      direction : input;
+    }
+    pin (E) {
+      clock : true;
+      direction : input;
+    }
+    pin (Q) {
+      direction : output;
+      function : "IQ2";
+    }
+    pin (RN) {
+      direction : input;
+    }
+    pin (SETN) {
+      direction : input;
+    }
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__latrsnq_4) {
+    area : 68.051200;
+    latch (IQ2, IQN2) {
+      enable : "E";
+      data_in : "D";
+      clear : "(!RN)";
+      preset : "(!SETN)";
+      clear_preset_var1 : H;
+      clear_preset_var2 : L;
+    }
+    pin (D) {
+      direction : input;
+    }
+    pin (E) {
+      clock : true;
+      direction : input;
+    }
+    pin (Q) {
+      direction : output;
+      function : "IQ2";
+    }
+    pin (RN) {
+      direction : input;
+    }
+    pin (SETN) {
+      direction : input;
+    }
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__latsnq_1) {
+    area : 46.099200;
+    latch (IQ2, IQN2) {
+      enable : "E";
+      data_in : "D";
+      preset : "(!SETN)";
+    }
+    pin (D) {
+      direction : input;
+    }
+    pin (E) {
+      clock : true;
+      direction : input;
+    }
+    pin (Q) {
+      direction : output;
+      function : "IQ2";
+    }
+    pin (SETN) {
+      direction : input;
+    }
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__latsnq_2) {
+    area : 48.294400;
+    latch (IQ2, IQN2) {
+      enable : "E";
+      data_in : "D";
+      preset : "(!SETN)";
+    }
+    pin (D) {
+      direction : input;
+    }
+    pin (E) {
+      clock : true;
+      direction : input;
+    }
+    pin (Q) {
+      direction : output;
+      function : "IQ2";
+    }
+    pin (SETN) {
+      direction : input;
+    }
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__latsnq_4) {
+    area : 61.465600;
+    latch (IQ2, IQN2) {
+      enable : "E";
+      data_in : "D";
+      preset : "(!SETN)";
+    }
+    pin (D) {
+      direction : input;
+    }
+    pin (E) {
+      clock : true;
+      direction : input;
+    }
+    pin (Q) {
+      direction : output;
+      function : "IQ2";
+    }
+    pin (SETN) {
+      direction : input;
+    }
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__mux2_1) {
+    area : 28.537600;
+    pin (I0) {
+      direction : input;
+    }
+    pin (I1) {
+      direction : input;
+    }
+    pin (S) {
+      direction : input;
+    }
+    pin (Z) {
+      direction : output;
+      function : "((I0&(!S))|(I1&S))";
+    }
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__mux2_2) {
+    area : 32.928000;
+    pin (I0) {
+      direction : input;
+    }
+    pin (I1) {
+      direction : input;
+    }
+    pin (S) {
+      direction : input;
+    }
+    pin (Z) {
+      direction : output;
+      function : "((I0&(!S))|(I1&S))";
+    }
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__mux2_4) {
+    area : 41.708800;
+    pin (I0) {
+      direction : input;
+    }
+    pin (I1) {
+      direction : input;
+    }
+    pin (S) {
+      direction : input;
+    }
+    pin (Z) {
+      direction : output;
+      function : "((I0&(!S))|(I1&S))";
+    }
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__mux4_1) {
+    area : 70.246400;
+    pin (I0) {
+      direction : input;
+    }
+    pin (I1) {
+      direction : input;
+    }
+    pin (I2) {
+      direction : input;
+    }
+    pin (I3) {
+      direction : input;
+    }
+    pin (S0) {
+      direction : input;
+    }
+    pin (S1) {
+      direction : input;
+    }
+    pin (Z) {
+      direction : output;
+      function : "((I0&(!S0)&(!S1))|(I1&S0&(!S1))|(I2&(!S0)&S1)|(I3&S0&S1))";
+    }
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__mux4_2) {
+    area : 74.636800;
+    pin (I0) {
+      direction : input;
+    }
+    pin (I1) {
+      direction : input;
+    }
+    pin (I2) {
+      direction : input;
+    }
+    pin (I3) {
+      direction : input;
+    }
+    pin (S0) {
+      direction : input;
+    }
+    pin (S1) {
+      direction : input;
+    }
+    pin (Z) {
+      direction : output;
+      function : "((I0&(!S0)&(!S1))|(I1&S0&(!S1))|(I2&(!S0)&S1)|(I3&S0&S1))";
+    }
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__mux4_4) {
+    area : 83.417600;
+    pin (I0) {
+      direction : input;
+    }
+    pin (I1) {
+      direction : input;
+    }
+    pin (I2) {
+      direction : input;
+    }
+    pin (I3) {
+      direction : input;
+    }
+    pin (S0) {
+      direction : input;
+    }
+    pin (S1) {
+      direction : input;
+    }
+    pin (Z) {
+      direction : output;
+      function : "((I0&(!S0)&(!S1))|(I1&S0&(!S1))|(I2&(!S0)&S1)|(I3&S0&S1))";
+    }
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__nand2_1) {
+    area : 10.976000;
+    pin (A1) {
+      direction : input;
+    }
+    pin (A2) {
+      direction : input;
+    }
+    pin (ZN) {
+      direction : output;
+      function : "((!A1)|(!A2))";
+    }
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__nand2_2) {
+    area : 19.756800;
+    pin (A1) {
+      direction : input;
+    }
+    pin (A2) {
+      direction : input;
+    }
+    pin (ZN) {
+      direction : output;
+      function : "((!A1)|(!A2))";
+    }
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__nand2_4) {
+    area : 35.123200;
+    pin (A1) {
+      direction : input;
+    }
+    pin (A2) {
+      direction : input;
+    }
+    pin (ZN) {
+      direction : output;
+      function : "((!A1)|(!A2))";
+    }
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__nand3_1) {
+    area : 15.366400;
+    pin (A1) {
+      direction : input;
+    }
+    pin (A2) {
+      direction : input;
+    }
+    pin (A3) {
+      direction : input;
+    }
+    pin (ZN) {
+      direction : output;
+      function : "((!A1)|(!A2)|(!A3))";
+    }
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__nand3_2) {
+    area : 28.537600;
+    pin (A1) {
+      direction : input;
+    }
+    pin (A2) {
+      direction : input;
+    }
+    pin (A3) {
+      direction : input;
+    }
+    pin (ZN) {
+      direction : output;
+      function : "((!A1)|(!A2)|(!A3))";
+    }
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__nand3_4) {
+    area : 57.075200;
+    pin (A1) {
+      direction : input;
+    }
+    pin (A2) {
+      direction : input;
+    }
+    pin (A3) {
+      direction : input;
+    }
+    pin (ZN) {
+      direction : output;
+      function : "((!A1)|(!A2)|(!A3))";
+    }
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__nand4_1) {
+    area : 19.756800;
+    pin (A1) {
+      direction : input;
+    }
+    pin (A2) {
+      direction : input;
+    }
+    pin (A3) {
+      direction : input;
+    }
+    pin (A4) {
+      direction : input;
+    }
+    pin (ZN) {
+      direction : output;
+      function : "((!A1)|(!A2)|(!A3)|(!A4))";
+    }
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__nand4_2) {
+    area : 35.123200;
+    pin (A1) {
+      direction : input;
+    }
+    pin (A2) {
+      direction : input;
+    }
+    pin (A3) {
+      direction : input;
+    }
+    pin (A4) {
+      direction : input;
+    }
+    pin (ZN) {
+      direction : output;
+      function : "((!A1)|(!A2)|(!A3)|(!A4))";
+    }
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__nand4_4) {
+    area : 70.246400;
+    pin (A1) {
+      direction : input;
+    }
+    pin (A2) {
+      direction : input;
+    }
+    pin (A3) {
+      direction : input;
+    }
+    pin (A4) {
+      direction : input;
+    }
+    pin (ZN) {
+      direction : output;
+      function : "((!A1)|(!A2)|(!A3)|(!A4))";
+    }
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__nor2_1) {
+    area : 13.171200;
+    pin (A1) {
+      direction : input;
+    }
+    pin (A2) {
+      direction : input;
+    }
+    pin (ZN) {
+      direction : output;
+      function : "((!A1)&(!A2))";
+    }
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__nor2_2) {
+    area : 21.952000;
+    pin (A1) {
+      direction : input;
+    }
+    pin (A2) {
+      direction : input;
+    }
+    pin (ZN) {
+      direction : output;
+      function : "((!A1)&(!A2))";
+    }
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__nor2_4) {
+    area : 39.513600;
+    pin (A1) {
+      direction : input;
+    }
+    pin (A2) {
+      direction : input;
+    }
+    pin (ZN) {
+      direction : output;
+      function : "((!A1)&(!A2))";
+    }
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__nor3_1) {
+    area : 17.561600;
+    pin (A1) {
+      direction : input;
+    }
+    pin (A2) {
+      direction : input;
+    }
+    pin (A3) {
+      direction : input;
+    }
+    pin (ZN) {
+      direction : output;
+      function : "((!A1)&(!A2)&(!A3))";
+    }
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__nor3_2) {
+    area : 30.732800;
+    pin (A1) {
+      direction : input;
+    }
+    pin (A2) {
+      direction : input;
+    }
+    pin (A3) {
+      direction : input;
+    }
+    pin (ZN) {
+      direction : output;
+      function : "((!A1)&(!A2)&(!A3))";
+    }
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__nor3_4) {
+    area : 57.075200;
+    pin (A1) {
+      direction : input;
+    }
+    pin (A2) {
+      direction : input;
+    }
+    pin (A3) {
+      direction : input;
+    }
+    pin (ZN) {
+      direction : output;
+      function : "((!A1)&(!A2)&(!A3))";
+    }
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__nor4_1) {
+    area : 21.952000;
+    pin (A1) {
+      direction : input;
+    }
+    pin (A2) {
+      direction : input;
+    }
+    pin (A3) {
+      direction : input;
+    }
+    pin (A4) {
+      direction : input;
+    }
+    pin (ZN) {
+      direction : output;
+      function : "((!A1)&(!A2)&(!A3)&(!A4))";
+    }
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__nor4_2) {
+    area : 39.513600;
+    pin (A1) {
+      direction : input;
+    }
+    pin (A2) {
+      direction : input;
+    }
+    pin (A3) {
+      direction : input;
+    }
+    pin (A4) {
+      direction : input;
+    }
+    pin (ZN) {
+      direction : output;
+      function : "((!A1)&(!A2)&(!A3)&(!A4))";
+    }
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__nor4_4) {
+    area : 81.222400;
+    pin (A1) {
+      direction : input;
+    }
+    pin (A2) {
+      direction : input;
+    }
+    pin (A3) {
+      direction : input;
+    }
+    pin (A4) {
+      direction : input;
+    }
+    pin (ZN) {
+      direction : output;
+      function : "((!A1)&(!A2)&(!A3)&(!A4))";
+    }
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__oai21_1) {
+    area : 17.561600;
+    pin (A1) {
+      direction : input;
+    }
+    pin (A2) {
+      direction : input;
+    }
+    pin (B) {
+      direction : input;
+    }
+    pin (ZN) {
+      direction : output;
+      function : "(((!A1)&(!A2))|(!B))";
+    }
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__oai21_2) {
+    area : 32.928000;
+    pin (A1) {
+      direction : input;
+    }
+    pin (A2) {
+      direction : input;
+    }
+    pin (B) {
+      direction : input;
+    }
+    pin (ZN) {
+      direction : output;
+      function : "(((!A1)&(!A2))|(!B))";
+    }
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__oai21_4) {
+    area : 59.270400;
+    pin (A1) {
+      direction : input;
+    }
+    pin (A2) {
+      direction : input;
+    }
+    pin (B) {
+      direction : input;
+    }
+    pin (ZN) {
+      direction : output;
+      function : "(((!A1)&(!A2))|(!B))";
+    }
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__oai211_1) {
+    area : 21.952000;
+    pin (A1) {
+      direction : input;
+    }
+    pin (A2) {
+      direction : input;
+    }
+    pin (B) {
+      direction : input;
+    }
+    pin (C) {
+      direction : input;
+    }
+    pin (ZN) {
+      direction : output;
+      function : "(((!A1)&(!A2))|(!B)|(!C))";
+    }
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__oai211_2) {
+    area : 39.513600;
+    pin (A1) {
+      direction : input;
+    }
+    pin (A2) {
+      direction : input;
+    }
+    pin (B) {
+      direction : input;
+    }
+    pin (C) {
+      direction : input;
+    }
+    pin (ZN) {
+      direction : output;
+      function : "(((!A1)&(!A2))|(!B)|(!C))";
+    }
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__oai211_4) {
+    area : 72.441600;
+    pin (A1) {
+      direction : input;
+    }
+    pin (A2) {
+      direction : input;
+    }
+    pin (B) {
+      direction : input;
+    }
+    pin (C) {
+      direction : input;
+    }
+    pin (ZN) {
+      direction : output;
+      function : "(((!A1)&(!A2))|(!B)|(!C))";
+    }
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__oai22_1) {
+    area : 21.952000;
+    pin (A1) {
+      direction : input;
+    }
+    pin (A2) {
+      direction : input;
+    }
+    pin (B1) {
+      direction : input;
+    }
+    pin (B2) {
+      direction : input;
+    }
+    pin (ZN) {
+      direction : output;
+      function : "(((!A1)&(!A2))|((!B1)&(!B2)))";
+    }
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__oai22_2) {
+    area : 41.708800;
+    pin (A1) {
+      direction : input;
+    }
+    pin (A2) {
+      direction : input;
+    }
+    pin (B1) {
+      direction : input;
+    }
+    pin (B2) {
+      direction : input;
+    }
+    pin (ZN) {
+      direction : output;
+      function : "(((!A1)&(!A2))|((!B1)&(!B2)))";
+    }
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__oai22_4) {
+    area : 76.832000;
+    pin (A1) {
+      direction : input;
+    }
+    pin (A2) {
+      direction : input;
+    }
+    pin (B1) {
+      direction : input;
+    }
+    pin (B2) {
+      direction : input;
+    }
+    pin (ZN) {
+      direction : output;
+      function : "(((!A1)&(!A2))|((!B1)&(!B2)))";
+    }
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__oai221_1) {
+    area : 26.342400;
+    pin (A1) {
+      direction : input;
+    }
+    pin (A2) {
+      direction : input;
+    }
+    pin (B1) {
+      direction : input;
+    }
+    pin (B2) {
+      direction : input;
+    }
+    pin (C) {
+      direction : input;
+    }
+    pin (ZN) {
+      direction : output;
+      function : "(((!A1)&(!A2))|((!B1)&(!B2))|(!C))";
+    }
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__oai221_2) {
+    area : 50.489600;
+    pin (A1) {
+      direction : input;
+    }
+    pin (A2) {
+      direction : input;
+    }
+    pin (B1) {
+      direction : input;
+    }
+    pin (B2) {
+      direction : input;
+    }
+    pin (C) {
+      direction : input;
+    }
+    pin (ZN) {
+      direction : output;
+      function : "(((!A1)&(!A2))|((!B1)&(!B2))|(!C))";
+    }
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__oai221_4) {
+    area : 94.393600;
+    pin (A1) {
+      direction : input;
+    }
+    pin (A2) {
+      direction : input;
+    }
+    pin (B1) {
+      direction : input;
+    }
+    pin (B2) {
+      direction : input;
+    }
+    pin (C) {
+      direction : input;
+    }
+    pin (ZN) {
+      direction : output;
+      function : "(((!A1)&(!A2))|((!B1)&(!B2))|(!C))";
+    }
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__oai222_1) {
+    area : 32.928000;
+    pin (A1) {
+      direction : input;
+    }
+    pin (A2) {
+      direction : input;
+    }
+    pin (B1) {
+      direction : input;
+    }
+    pin (B2) {
+      direction : input;
+    }
+    pin (C1) {
+      direction : input;
+    }
+    pin (C2) {
+      direction : input;
+    }
+    pin (ZN) {
+      direction : output;
+      function : "(((!A1)&(!A2))|((!B1)&(!B2))|((!C1)&(!C2)))";
+    }
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__oai222_2) {
+    area : 59.270400;
+    pin (A1) {
+      direction : input;
+    }
+    pin (A2) {
+      direction : input;
+    }
+    pin (B1) {
+      direction : input;
+    }
+    pin (B2) {
+      direction : input;
+    }
+    pin (C1) {
+      direction : input;
+    }
+    pin (C2) {
+      direction : input;
+    }
+    pin (ZN) {
+      direction : output;
+      function : "(((!A1)&(!A2))|((!B1)&(!B2))|((!C1)&(!C2)))";
+    }
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__oai222_4) {
+    area : 111.955200;
+    pin (A1) {
+      direction : input;
+    }
+    pin (A2) {
+      direction : input;
+    }
+    pin (B1) {
+      direction : input;
+    }
+    pin (B2) {
+      direction : input;
+    }
+    pin (C1) {
+      direction : input;
+    }
+    pin (C2) {
+      direction : input;
+    }
+    pin (ZN) {
+      direction : output;
+      function : "(((!A1)&(!A2))|((!B1)&(!B2))|((!C1)&(!C2)))";
+    }
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__oai31_1) {
+    area : 24.147200;
+    pin (A1) {
+      direction : input;
+    }
+    pin (A2) {
+      direction : input;
+    }
+    pin (A3) {
+      direction : input;
+    }
+    pin (B) {
+      direction : input;
+    }
+    pin (ZN) {
+      direction : output;
+      function : "(((!A1)&(!A2)&(!A3))|(!B))";
+    }
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__oai31_2) {
+    area : 41.708800;
+    pin (A1) {
+      direction : input;
+    }
+    pin (A2) {
+      direction : input;
+    }
+    pin (A3) {
+      direction : input;
+    }
+    pin (B) {
+      direction : input;
+    }
+    pin (ZN) {
+      direction : output;
+      function : "(((!A1)&(!A2)&(!A3))|(!B))";
+    }
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__oai31_4) {
+    area : 76.832000;
+    pin (A1) {
+      direction : input;
+    }
+    pin (A2) {
+      direction : input;
+    }
+    pin (A3) {
+      direction : input;
+    }
+    pin (B) {
+      direction : input;
+    }
+    pin (ZN) {
+      direction : output;
+      function : "(((!A1)&(!A2)&(!A3))|(!B))";
+    }
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__oai32_1) {
+    area : 26.342400;
+    pin (A1) {
+      direction : input;
+    }
+    pin (A2) {
+      direction : input;
+    }
+    pin (A3) {
+      direction : input;
+    }
+    pin (B1) {
+      direction : input;
+    }
+    pin (B2) {
+      direction : input;
+    }
+    pin (ZN) {
+      direction : output;
+      function : "(((!A1)&(!A2)&(!A3))|((!B1)&(!B2)))";
+    }
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__oai32_2) {
+    area : 50.489600;
+    pin (A1) {
+      direction : input;
+    }
+    pin (A2) {
+      direction : input;
+    }
+    pin (A3) {
+      direction : input;
+    }
+    pin (B1) {
+      direction : input;
+    }
+    pin (B2) {
+      direction : input;
+    }
+    pin (ZN) {
+      direction : output;
+      function : "(((!A1)&(!A2)&(!A3))|((!B1)&(!B2)))";
+    }
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__oai32_4) {
+    area : 94.393600;
+    pin (A1) {
+      direction : input;
+    }
+    pin (A2) {
+      direction : input;
+    }
+    pin (A3) {
+      direction : input;
+    }
+    pin (B1) {
+      direction : input;
+    }
+    pin (B2) {
+      direction : input;
+    }
+    pin (ZN) {
+      direction : output;
+      function : "(((!A1)&(!A2)&(!A3))|((!B1)&(!B2)))";
+    }
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__oai33_1) {
+    area : 32.928000;
+    pin (A1) {
+      direction : input;
+    }
+    pin (A2) {
+      direction : input;
+    }
+    pin (A3) {
+      direction : input;
+    }
+    pin (B1) {
+      direction : input;
+    }
+    pin (B2) {
+      direction : input;
+    }
+    pin (B3) {
+      direction : input;
+    }
+    pin (ZN) {
+      direction : output;
+      function : "(((!A1)&(!A2)&(!A3))|((!B1)&(!B2)&(!B3)))";
+    }
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__oai33_2) {
+    area : 59.270400;
+    pin (A1) {
+      direction : input;
+    }
+    pin (A2) {
+      direction : input;
+    }
+    pin (A3) {
+      direction : input;
+    }
+    pin (B1) {
+      direction : input;
+    }
+    pin (B2) {
+      direction : input;
+    }
+    pin (B3) {
+      direction : input;
+    }
+    pin (ZN) {
+      direction : output;
+      function : "(((!A1)&(!A2)&(!A3))|((!B1)&(!B2)&(!B3)))";
+    }
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__oai33_4) {
+    area : 111.955200;
+    pin (A1) {
+      direction : input;
+    }
+    pin (A2) {
+      direction : input;
+    }
+    pin (A3) {
+      direction : input;
+    }
+    pin (B1) {
+      direction : input;
+    }
+    pin (B2) {
+      direction : input;
+    }
+    pin (B3) {
+      direction : input;
+    }
+    pin (ZN) {
+      direction : output;
+      function : "(((!A1)&(!A2)&(!A3))|((!B1)&(!B2)&(!B3)))";
+    }
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__or2_1) {
+    area : 17.561600;
+    pin (A1) {
+      direction : input;
+    }
+    pin (A2) {
+      direction : input;
+    }
+    pin (Z) {
+      direction : output;
+      function : "(A1|A2)";
+    }
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__or2_2) {
+    area : 21.952000;
+    pin (A1) {
+      direction : input;
+    }
+    pin (A2) {
+      direction : input;
+    }
+    pin (Z) {
+      direction : output;
+      function : "(A1|A2)";
+    }
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__or2_4) {
+    area : 39.513600;
+    pin (A1) {
+      direction : input;
+    }
+    pin (A2) {
+      direction : input;
+    }
+    pin (Z) {
+      direction : output;
+      function : "(A1|A2)";
+    }
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__or3_1) {
+    area : 21.952000;
+    pin (A1) {
+      direction : input;
+    }
+    pin (A2) {
+      direction : input;
+    }
+    pin (A3) {
+      direction : input;
+    }
+    pin (Z) {
+      direction : output;
+      function : "(A1|A2|A3)";
+    }
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__or3_2) {
+    area : 26.342400;
+    pin (A1) {
+      direction : input;
+    }
+    pin (A2) {
+      direction : input;
+    }
+    pin (A3) {
+      direction : input;
+    }
+    pin (Z) {
+      direction : output;
+      function : "(A1|A2|A3)";
+    }
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__or3_4) {
+    area : 48.294400;
+    pin (A1) {
+      direction : input;
+    }
+    pin (A2) {
+      direction : input;
+    }
+    pin (A3) {
+      direction : input;
+    }
+    pin (Z) {
+      direction : output;
+      function : "(A1|A2|A3)";
+    }
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__or4_1) {
+    area : 26.342400;
+    pin (A1) {
+      direction : input;
+    }
+    pin (A2) {
+      direction : input;
+    }
+    pin (A3) {
+      direction : input;
+    }
+    pin (A4) {
+      direction : input;
+    }
+    pin (Z) {
+      direction : output;
+      function : "(A1|A2|A3|A4)";
+    }
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__or4_2) {
+    area : 30.732800;
+    pin (A1) {
+      direction : input;
+    }
+    pin (A2) {
+      direction : input;
+    }
+    pin (A3) {
+      direction : input;
+    }
+    pin (A4) {
+      direction : input;
+    }
+    pin (Z) {
+      direction : output;
+      function : "(A1|A2|A3|A4)";
+    }
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__or4_4) {
+    area : 57.075200;
+    pin (A1) {
+      direction : input;
+    }
+    pin (A2) {
+      direction : input;
+    }
+    pin (A3) {
+      direction : input;
+    }
+    pin (A4) {
+      direction : input;
+    }
+    pin (Z) {
+      direction : output;
+      function : "(A1|A2|A3|A4)";
+    }
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__sdffq_1) {
+    area : 83.417600;
+    ff (IQ1, IQN1) {
+      clocked_on : "CLK";
+      next_state : "((D&(!SE))|(SE&SI))";
+    }
+    pin (CLK) {
+      clock : true;
+      direction : input;
+    }
+    pin (D) {
+      direction : input;
+    }
+    pin (Q) {
+      direction : output;
+      function : "IQ1";
+    }
+    pin (SE) {
+      direction : input;
+    }
+    pin (SI) {
+      direction : input;
+    }
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__sdffq_2) {
+    area : 87.808000;
+    ff (IQ1, IQN1) {
+      clocked_on : "CLK";
+      next_state : "((D&(!SE))|(SE&SI))";
+    }
+    pin (CLK) {
+      clock : true;
+      direction : input;
+    }
+    pin (D) {
+      direction : input;
+    }
+    pin (Q) {
+      direction : output;
+      function : "IQ1";
+    }
+    pin (SE) {
+      direction : input;
+    }
+    pin (SI) {
+      direction : input;
+    }
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__sdffq_4) {
+    area : 96.588800;
+    ff (IQ1, IQN1) {
+      clocked_on : "CLK";
+      next_state : "((D&(!SE))|(SE&SI))";
+    }
+    pin (CLK) {
+      clock : true;
+      direction : input;
+    }
+    pin (D) {
+      direction : input;
+    }
+    pin (Q) {
+      direction : output;
+      function : "IQ1";
+    }
+    pin (SE) {
+      direction : input;
+    }
+    pin (SI) {
+      direction : input;
+    }
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__sdffrnq_1) {
+    area : 94.393600;
+    ff (IQ1, IQN1) {
+      clocked_on : "CLK";
+      next_state : "((D&(!SE))|(SE&SI))";
+      clear : "(!RN)";
+    }
+    pin (CLK) {
+      clock : true;
+      direction : input;
+    }
+    pin (D) {
+      direction : input;
+    }
+    pin (Q) {
+      direction : output;
+      function : "IQ1";
+    }
+    pin (RN) {
+      direction : input;
+    }
+    pin (SE) {
+      direction : input;
+    }
+    pin (SI) {
+      direction : input;
+    }
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__sdffrnq_2) {
+    area : 98.784000;
+    ff (IQ1, IQN1) {
+      clocked_on : "CLK";
+      next_state : "((D&(!SE))|(SE&SI))";
+      clear : "(!RN)";
+    }
+    pin (CLK) {
+      clock : true;
+      direction : input;
+    }
+    pin (D) {
+      direction : input;
+    }
+    pin (Q) {
+      direction : output;
+      function : "IQ1";
+    }
+    pin (RN) {
+      direction : input;
+    }
+    pin (SE) {
+      direction : input;
+    }
+    pin (SI) {
+      direction : input;
+    }
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__sdffrnq_4) {
+    area : 107.564800;
+    ff (IQ1, IQN1) {
+      clocked_on : "CLK";
+      next_state : "((D&(!SE))|(SE&SI))";
+      clear : "(!RN)";
+    }
+    pin (CLK) {
+      clock : true;
+      direction : input;
+    }
+    pin (D) {
+      direction : input;
+    }
+    pin (Q) {
+      direction : output;
+      function : "IQ1";
+    }
+    pin (RN) {
+      direction : input;
+    }
+    pin (SE) {
+      direction : input;
+    }
+    pin (SI) {
+      direction : input;
+    }
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__sdffrsnq_1) {
+    area : 105.369600;
+    ff (IQ1, IQN1) {
+      clocked_on : "CLK";
+      next_state : "((D&(!SE))|(SE&SI))";
+      clear : "(!RN)";
+      preset : "(!SETN)";
+      clear_preset_var1 : L;
+      clear_preset_var2 : H;
+    }
+    pin (CLK) {
+      clock : true;
+      direction : input;
+    }
+    pin (D) {
+      direction : input;
+    }
+    pin (Q) {
+      direction : output;
+      function : "IQ1";
+    }
+    pin (RN) {
+      direction : input;
+    }
+    pin (SE) {
+      direction : input;
+    }
+    pin (SETN) {
+      direction : input;
+    }
+    pin (SI) {
+      direction : input;
+    }
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__sdffrsnq_2) {
+    area : 109.760000;
+    ff (IQ1, IQN1) {
+      clocked_on : "CLK";
+      next_state : "((D&(!SE))|(SE&SI))";
+      clear : "(!RN)";
+      preset : "(!SETN)";
+      clear_preset_var1 : L;
+      clear_preset_var2 : H;
+    }
+    pin (CLK) {
+      clock : true;
+      direction : input;
+    }
+    pin (D) {
+      direction : input;
+    }
+    pin (Q) {
+      direction : output;
+      function : "IQ1";
+    }
+    pin (RN) {
+      direction : input;
+    }
+    pin (SE) {
+      direction : input;
+    }
+    pin (SETN) {
+      direction : input;
+    }
+    pin (SI) {
+      direction : input;
+    }
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__sdffrsnq_4) {
+    area : 118.540800;
+    ff (IQ1, IQN1) {
+      clocked_on : "CLK";
+      next_state : "((D&(!SE))|(SE&SI))";
+      clear : "(!RN)";
+      preset : "(!SETN)";
+      clear_preset_var1 : L;
+      clear_preset_var2 : H;
+    }
+    pin (CLK) {
+      clock : true;
+      direction : input;
+    }
+    pin (D) {
+      direction : input;
+    }
+    pin (Q) {
+      direction : output;
+      function : "IQ1";
+    }
+    pin (RN) {
+      direction : input;
+    }
+    pin (SE) {
+      direction : input;
+    }
+    pin (SETN) {
+      direction : input;
+    }
+    pin (SI) {
+      direction : input;
+    }
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__sdffsnq_1) {
+    area : 98.784000;
+    ff (IQ1, IQN1) {
+      clocked_on : "CLK";
+      next_state : "((D&(!SE))|(SE&SI))";
+      preset : "(!SETN)";
+    }
+    pin (CLK) {
+      clock : true;
+      direction : input;
+    }
+    pin (D) {
+      direction : input;
+    }
+    pin (Q) {
+      direction : output;
+      function : "IQ1";
+    }
+    pin (SE) {
+      direction : input;
+    }
+    pin (SETN) {
+      direction : input;
+    }
+    pin (SI) {
+      direction : input;
+    }
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__sdffsnq_2) {
+    area : 103.174400;
+    ff (IQ1, IQN1) {
+      clocked_on : "CLK";
+      next_state : "((D&(!SE))|(SE&SI))";
+      preset : "(!SETN)";
+    }
+    pin (CLK) {
+      clock : true;
+      direction : input;
+    }
+    pin (D) {
+      direction : input;
+    }
+    pin (Q) {
+      direction : output;
+      function : "IQ1";
+    }
+    pin (SE) {
+      direction : input;
+    }
+    pin (SETN) {
+      direction : input;
+    }
+    pin (SI) {
+      direction : input;
+    }
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__sdffsnq_4) {
+    area : 116.345600;
+    ff (IQ1, IQN1) {
+      clocked_on : "CLK";
+      next_state : "((D&(!SE))|(SE&SI))";
+      preset : "(!SETN)";
+    }
+    pin (CLK) {
+      clock : true;
+      direction : input;
+    }
+    pin (D) {
+      direction : input;
+    }
+    pin (Q) {
+      direction : output;
+      function : "IQ1";
+    }
+    pin (SE) {
+      direction : input;
+    }
+    pin (SETN) {
+      direction : input;
+    }
+    pin (SI) {
+      direction : input;
+    }
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__tieh) {
+    area : 8.780800;
+    pin (Z) {
+      direction : output;
+      function : "1";
+    }
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__tiel) {
+    area : 8.780800;
+    pin (ZN) {
+      direction : output;
+      function : "0";
+    }
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__xnor2_1) {
+    area : 28.537600;
+    pin (A1) {
+      direction : input;
+    }
+    pin (A2) {
+      direction : input;
+    }
+    pin (ZN) {
+      direction : output;
+      function : "(!(A1^A2))";
+    }
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__xnor2_2) {
+    area : 37.318400;
+    pin (A1) {
+      direction : input;
+    }
+    pin (A2) {
+      direction : input;
+    }
+    pin (ZN) {
+      direction : output;
+      function : "(!(A1^A2))";
+    }
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__xnor2_4) {
+    area : 46.099200;
+    pin (A1) {
+      direction : input;
+    }
+    pin (A2) {
+      direction : input;
+    }
+    pin (ZN) {
+      direction : output;
+      function : "(!(A1^A2))";
+    }
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__xnor3_1) {
+    area : 52.684800;
+    pin (A1) {
+      direction : input;
+    }
+    pin (A2) {
+      direction : input;
+    }
+    pin (A3) {
+      direction : input;
+    }
+    pin (ZN) {
+      direction : output;
+      function : "(!(A1^A2^A3))";
+    }
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__xnor3_2) {
+    area : 61.465600;
+    pin (A1) {
+      direction : input;
+    }
+    pin (A2) {
+      direction : input;
+    }
+    pin (A3) {
+      direction : input;
+    }
+    pin (ZN) {
+      direction : output;
+      function : "(!(A1^A2^A3))";
+    }
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__xnor3_4) {
+    area : 70.246400;
+    pin (A1) {
+      direction : input;
+    }
+    pin (A2) {
+      direction : input;
+    }
+    pin (A3) {
+      direction : input;
+    }
+    pin (ZN) {
+      direction : output;
+      function : "(!(A1^A2^A3))";
+    }
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__xor2_1) {
+    area : 26.342400;
+    pin (A1) {
+      direction : input;
+    }
+    pin (A2) {
+      direction : input;
+    }
+    pin (Z) {
+      direction : output;
+      function : "(A1^A2)";
+    }
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__xor2_2) {
+    area : 39.513600;
+    pin (A1) {
+      direction : input;
+    }
+    pin (A2) {
+      direction : input;
+    }
+    pin (Z) {
+      direction : output;
+      function : "(A1^A2)";
+    }
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__xor2_4) {
+    area : 48.294400;
+    pin (A1) {
+      direction : input;
+    }
+    pin (A2) {
+      direction : input;
+    }
+    pin (Z) {
+      direction : output;
+      function : "(A1^A2)";
+    }
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__xor3_1) {
+    area : 50.489600;
+    pin (A1) {
+      direction : input;
+    }
+    pin (A2) {
+      direction : input;
+    }
+    pin (A3) {
+      direction : input;
+    }
+    pin (Z) {
+      direction : output;
+      function : "(A1^A2^A3)";
+    }
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__xor3_2) {
+    area : 63.660800;
+    pin (A1) {
+      direction : input;
+    }
+    pin (A2) {
+      direction : input;
+    }
+    pin (A3) {
+      direction : input;
+    }
+    pin (Z) {
+      direction : output;
+      function : "(A1^A2^A3)";
+    }
+  }
+  cell (gf180mcu_fd_sc_mcu7t5v0__xor3_4) {
+    area : 72.441600;
+    pin (A1) {
+      direction : input;
+    }
+    pin (A2) {
+      direction : input;
+    }
+    pin (A3) {
+      direction : input;
+    }
+    pin (Z) {
+      direction : output;
+      function : "(A1^A2^A3)";
+    }
+  }
+}

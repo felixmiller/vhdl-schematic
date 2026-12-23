@@ -37,11 +37,20 @@ gz "$T/editor.js" "$T/editor.js.gz"
 gz "$S/tools/node_modules/netlistsvg/built/netlistsvg.bundle.js" "$T/netlistsvg.js.gz"
 gz "$S/tools/node_modules/elkjs/lib/elk.bundled.js" "$T/elk.js.gz"
 
+# Standard cell libraries (stripped Liberty files, see liberty/update.sh)
+# and Yosys's example library; their cell table for the page and the skin.
+LIBS="sky130_fd_sc_hd__=$S/liberty/sky130_fd_sc_hd__tt_025C_1v80.lib
+gf180mcu_fd_sc_mcu7t5v0__=$S/liberty/gf180mcu_fd_sc_mcu7t5v0__tt_025C_5v00.lib
+sg13g2_=$S/liberty/sg13g2_stdcell_typ_1p20V_25C.lib
+=$root/yosys/examples/cmos/cmos_cells.lib"
+python3 -I "$S/liberty/liberty.py" cells "$T/stdcells.json" $LIBS
+
 # Colour schemes for netlistsvg: Okabe-Ito tints (default) and minimal.
-# FPGA primitives are coloured by kind, from the targets' cell libraries.
+# FPGA primitives, Yosys's internal cells and standard cells are coloured
+# by kind.
 TS=$TARGETS_BUILD/share
 python3 -I "$S/make-skins.py" "$S/tools/node_modules/netlistsvg/lib/default.svg" "$T/skins" \
-  "$TS"/ice40/cells_sim.v "$TS"/lattice/cells_*ecp5.v "$TS"/gowin/cells_*.v \
+  --cells "$T/stdcells.json" "$root/yosys/techlibs/common/simcells.v" "$TS"/ice40/cells_sim.v "$TS"/lattice/cells_*ecp5.v "$TS"/gowin/cells_*.v \
   "$TS"/gatemate/cells_*.v "$TS"/xilinx/cells_*.v
 gz "$T/skins/okabe-ito.svg" "$T/skin-colour.svg.gz"
 gz "$T/skins/minimal.svg" "$T/skin-minimal.svg.gz"
@@ -69,7 +78,7 @@ cp "$root"/scripts/wasi-libghdl-build.sh "$root"/scripts/yosys-wasi-build.sh \
    "$root"/docker/alire-setup.sh "$A/build/"
 cp "$S"/page.html "$S"/page.js "$S"/worker.js "$S"/editor.js "$S"/build.sh "$S"/assemble.py \
    "$S"/make-skins.py "$A/schematic/"
-cp -r "$S/examples" "$A/schematic/"
+cp -r "$S/examples" "$S/liberty" "$A/schematic/"
 cp "$root/ghdl/COPYING.md" "$A/LICENSES/GHDL-GPL-2.0.md"
 cp "$root/yosys/frontends/ghdl/lib/LICENSE" "$A/LICENSES/ghdl-yosys-plugin-GPL-3.0.txt"
 cp "$root/yosys/COPYING" "$A/LICENSES/Yosys-ISC.txt"
@@ -78,6 +87,7 @@ cp "$root/yosys/abc/copyright.txt" "$A/LICENSES/ABC-copyright.txt"
 shim=$root/ext/browser_wasi_shim-0.4.2/package
 cp "$shim/LICENSE-MIT" "$A/LICENSES/browser_wasi_shim-MIT.txt"
 cp "$shim/LICENSE-APACHE" "$A/LICENSES/browser_wasi_shim-Apache-2.0.txt"
+cp "$shim/LICENSE-APACHE" "$A/LICENSES/PDK-standard-cells-Apache-2.0.txt"
 cp "$S/tools/node_modules/netlistsvg/LICENSE" "$A/LICENSES/netlistsvg-MIT.txt"
 cp "$S/tools/node_modules/codemirror/LICENSE" "$A/LICENSES/CodeMirror-MIT.txt"
 cp "$S/tools/node_modules/elkjs/LICENSE.md" "$A/LICENSES/elkjs-EPL-1.0.md" 2>/dev/null ||
@@ -94,6 +104,9 @@ mkdir -p "$TD"
 gz "$T/yosys-targets.wasm" "$TD/yosys-targets.wasm.gz"
 mkdir -p "$T/tdata/share"
 for d in $TARGET_DIRS; do cp -r "$TARGETS_BUILD/share/$d" "$T/tdata/share/"; done
+mkdir -p "$T/tdata/share/liberty"
+for l in $LIBS; do cp "${l#*=}" "$T/tdata/share/liberty/"; done
+gz "$T/stdcells.json" "$TD/stdcells.json.gz"
 tar --format=ustar --owner=0 --group=0 --sort=name --mtime=@0 -cf "$T/targets-data.tar" -C "$T/tdata" share
 gz "$T/targets-data.tar" "$TD/targets-data.tar.gz"
 ls -la "$TD" | awk 'NR > 3 {printf "  targets/%-24s %9d\n", $9, $5}'

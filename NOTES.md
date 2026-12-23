@@ -829,3 +829,65 @@ examples.
 All eight synthesize as RTL and for iCE40 under node. Test: each example
 chosen in the menu draws with its last entity as top (21 of 21 from disk,
 45 of 45 over HTTP, Chrome 156 and Firefox 146).
+
+## Gate sets and standard cells (2026-12-23)
+
+Targets module rebuilt with the components `abc;dfflibmap;dfflegalize`
+added (`abc` and `dfflegalize` were already pulled in by the FPGA flows;
+`dfflibmap` is new). gzip size 14.40 MB.
+
+Gate sets (`abc -g`; NOT is always added):
+`synth -flatten; dfflegalize -cell $_DFF_P_ 01 -cell $_DFF_PP0_ 01
+-cell $_DFF_PP1_ 01 -cell $_DFFSR_PPP_ 01 -cell $_DLATCH_P_ 01; abc -g G;
+opt_clean` with G = `AND,OR`, `simple`, `NAND`, `NOR`, `cmos2`, `gates`.
+dfflegalize reduces flip-flops to plain D flip-flops (with asynchronous
+reset or set where the design has one), so enables and synchronous resets
+appear as gates too. ALU example: 95 (AND/OR), 51 (simple), 100 (NAND),
+95 (NOR), 89 (NAND/NOR), 51 cells (all 2-input gates).
+
+Standard cells: `synth -flatten; dfflibmap -liberty L; abc -liberty L;
+opt_clean; stat -liberty L` (the log ends with the chip area).
+
+- Libraries: `schematic/liberty/`, stripped by `liberty.py strip` (keeps
+  library units, cell area and dont_use, pin direction and function,
+  ff/latch/statetable groups; drops timing, power, noise, templates; keeps
+  the licence header and adds the source and a change note). `update.sh`
+  fetches the originals at pinned commits: SKY130 hd and GF180 7-track
+  from OpenROAD-flow-scripts (the PDK source repositories hold per-cell
+  data, not assembled .lib files), IHP SG13G2 from IHP-Open-PDK. All
+  Apache-2.0. Sizes: SKY130 12.8 MB -> 175 KB, GF180 20.2 MB -> 73 KB,
+  IHP 1.7 MB -> 24 KB; together about 10 KB gzipped in the targets data.
+  The CMOS example is `yosys/examples/cmos/cmos_cells.lib` (ISC).
+- Checked before (full WASI Yosys under node): all eight examples mapped
+  with full and stripped library give identical `stat -liberty` output
+  (cells, counts, area) and the same ABC messages, for all four libraries.
+- `liberty.py cells` writes `targets/stdcells.json.gz` (747 cells, 10 KB):
+  library, short name, kind, area, input pins, output functions,
+  three-state conditions, ff/latch groups. The page loads it with the
+  targets module.
+- Yosys writes no `port_directions` for cells mapped from a Liberty file
+  (the cell types are not modules of the design); netlistsvg then draws
+  neither ports nor wires. The page fills them in from the cell table.
+- Drawing: standard cells get their short name (prefix
+  `sky130_fd_sc_hd__`, `gf180mcu_fd_sc_mcu7t5v0__`, `sg13g2_` removed) and
+  a coloured box by kind (register, constant, arith for full/half adders,
+  mux, logic). The CMOS example's NAND, NOR, NOT and DFF match the pins of
+  netlistsvg's gate and flip-flop symbols (A, B, Y; C, D, Q) and use them.
+- netlistsvg's skin drew `$_ANDNOT_` (A & !B) as NAND and `$_ORNOT_`
+  (A | !B) as NOR. make-skins.py removes these aliases and adds two
+  symbols: AND and OR with an inversion bubble at input B. Yosys's other
+  internal cells (simcells.v: flip-flop variants, AOI/OAI, MUX4 ...) are
+  coloured by kind as well.
+- Details panel: Liberty functions are parsed in the page (`!` and postfix
+  `'`, `^`, `&` `*` or juxtaposition, `|` `+`, constants) and shown per
+  output as KV map or truth table, like LUTs; Yosys's internal gates get
+  the same through their simcells.v functions. Standard cells also show
+  library, area and, for flip-flops and latches, clock, data, clear and
+  preset in words.
+- Test: the ALU example on all ten targets uses only the allowed cells,
+  every cell decodes, and all decoded cells evaluated together by net bit
+  give the ALU result and zero flag for all 1024 inputs. Plus: ANDNOT and
+  ORNOT bubbles at input B (7-segment decoder, all 2-input gates), the
+  CMOS counter on gate symbols with wires, the SKY130 counter with wires
+  and an a21oi_1 cell's function and a dfxtp_1's description in the panel.
+  21 of 21 from disk, 70 of 70 over HTTP, Chrome 156 and Firefox 146.

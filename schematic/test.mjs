@@ -342,6 +342,105 @@ end;`, top: 'x',
   console.log(`${ok ? 'ok  ' : 'FAIL'} LUT6_2 and CFGLUT5: ${checked.join(', ')}, functions ${okFn ? 'correct' : 'WRONG'}, `
     + `CFGLUT5 panel: ${shown.heads} output functions, power-up note ${shown.note ? 'shown' : 'MISSING'}`);
 }
+if (!page_url.startsWith('file:')) {
+  // Gate sets and standard cells: the ALU (combinational) must use only the
+  // allowed cells, every cell must decode, and all decoded cells evaluated
+  // together (by net bit) must compute the ALU for all 1024 inputs.
+  const alu = fs.readFileSync(path.join(here, 'examples/05-alu.vhd'), 'utf8');
+  const allowed = {
+    'gates-andor': /^\$_(AND|OR|NOT)_$/, 'gates-simple': /^\$_(AND|OR|XOR|MUX|NOT)_$/,
+    'gates-nand': /^\$_(NAND|NOT)_$/, 'gates-nor': /^\$_(NOR|NOT)_$/, 'gates-cmos2': /^\$_(NAND|NOR|NOT)_$/,
+    'gates-all': /^\$_(AND|NAND|OR|NOR|XOR|XNOR|ANDNOT|ORNOT|NOT)_$/,
+    'cells-cmos': /^(NAND|NOR|NOT|BUF)$/, 'cells-sky130': /^sky130_fd_sc_hd__/,
+    'cells-gf180': /^gf180mcu_fd_sc_mcu7t5v0__/, 'cells-ihp': /^sg13g2_/,
+  };
+  const aluRef = (a, b, op) => [(a + b) & 15, (a - b) & 15, a & b, a | b][op];
+  for (const [t, rx] of Object.entries(allowed)) {
+    await page.evaluate((v) => { document.getElementById('target').value = v; }, t);
+    const r = await run(`${t}-alu`, { vhdl: alu, top: 'alu' });
+    const res = await page.evaluate(() => {
+      const d = window.schematic.drawn;
+      const m = d.netlist.modules[d.top];
+      const ports = Object.fromEntries(Object.entries(m.ports).map(([n, p]) => [n, p.bits]));
+      const cells = Object.values(m.cells).map((c) => c.type);
+      const fns = window.schematic.lutDetails().flatMap((c) => [c.f, ...(c.f.more || [])])
+        .map((f) => ({ ins: f.vars.map((x) => x.bit), out: f.output.bit, table: f.table }));
+      const decoded = window.schematic.lutDetails().length;
+      return { ports, cells, fns, decoded };
+    });
+    const bad = [...new Set(res.cells.filter((c) => !rx.test(c)))];
+    let wrong = 0;
+    for (let m = 0; m < 1024; m++) {
+      const a = m & 15;
+      const b = (m >> 4) & 15;
+      const op = m >> 8;
+      const v = { 0: 0, 1: 1, '0': 0, '1': 1 };
+      res.ports.a.forEach((bit, k) => { v[bit] = (a >> k) & 1; });
+      res.ports.b.forEach((bit, k) => { v[bit] = (b >> k) & 1; });
+      res.ports.op.forEach((bit, k) => { v[bit] = (op >> k) & 1; });
+      for (let pass = 0; pass <= res.fns.length; pass++) {
+        for (const f of res.fns) {
+          if (f.ins.some((x) => v[x] === undefined)) continue;
+          v[f.out] = f.table[f.ins.reduce((acc, x, j) => acc | (v[x] << j), 0)];
+        }
+      }
+      const y = res.ports.y.reduce((acc, bit, k) => acc | ((v[bit] ?? 2) << k), 0);
+      const want = aluRef(a, b, op);
+      if (y !== want || v[res.ports.zero[0]] !== (want === 0 ? 1 : 0)) wrong++;
+    }
+    const ok = r.status === 0 && !bad.length && res.decoded === res.cells.length && !wrong;
+    if (!ok) failed++;
+    const types = [...new Set(res.cells)].length;
+    console.log(`${ok ? 'ok  ' : 'FAIL'} ${t}: ALU in ${res.cells.length} cells of ${types} types, ${res.decoded} decoded`
+      + `${bad.length ? `, not allowed: ${bad.join(' ')}` : ''}, ${wrong ? `${wrong} of 1024 inputs WRONG` : 'correct for all 1024 inputs'}`);
+  }
+  // Symbols: ANDNOT with its input bubble, the CMOS example's gates and
+  // flip-flop on gate symbols, a SKY130 cell's details.
+  const sym = async (pred) => page.evaluate((src) => {
+    const p = new Function('c', `return ${src}`);
+    const d = window.schematic.drawn;
+    const m = d.netlist.modules[d.top];
+    const name = Object.keys(m.cells).find((n) => p(m.cells[n]));
+    const g = name && [...document.querySelectorAll('#view g[id^="cell_"]')].find((x) => x.id === `cell_${name}`);
+    return g ? { circles: [...g.querySelectorAll('circle')].map((c) => c.getAttribute('cx')), rects: g.querySelectorAll('rect').length } : null;
+  }, pred);
+  await page.evaluate(() => { document.getElementById('target').value = 'gates-all'; });
+  await run('gates-all-seg7', { vhdl: fs.readFileSync(path.join(here, 'examples/03-seg7.vhd'), 'utf8'), top: 'seg7' });
+  const andnot = await sym("c.type === '$_ANDNOT_'");
+  const ornot = await sym("c.type === '$_ORNOT_'");
+  await page.evaluate(() => { document.getElementById('target').value = 'cells-cmos'; });
+  await run('cells-cmos-counter', { vhdl: fs.readFileSync(path.join(here, 'examples/01-counter.vhd'), 'utf8'), top: 'counter' });
+  const nand = await sym("c.type === 'NAND'");
+  const dff = await sym("c.type === 'DFF'");
+  const wires = await page.evaluate(() => document.querySelectorAll('#view line, #view polyline').length);
+  const okSym = andnot && andnot.circles.join() === '3' && ornot && ornot.circles.join() === '6'
+    && nand && nand.rects === 0 && nand.circles.length === 1 && dff && dff.rects === 1 && wires > 20;
+  if (!okSym) failed++;
+  console.log(`${okSym ? 'ok  ' : 'FAIL'} symbols: ANDNOT bubble at x ${andnot ? andnot.circles.join() : '-'}, `
+    + `ORNOT bubble at x ${ornot ? ornot.circles.join() : '-'}, CMOS counter ${wires} wire segments, `
+    + `CMOS NAND ${nand ? `${nand.rects} rects, ${nand.circles.length} bubble` : 'missing'}, DFF ${dff ? `${dff.rects} rect` : 'missing'}`);
+  await page.screenshot({ path: path.join(shots, `${kind}-cells-cmos.png`) });
+  await page.evaluate(() => { document.getElementById('target').value = 'cells-sky130'; });
+  await run('cells-sky130-counter', { vhdl: fs.readFileSync(path.join(here, 'examples/01-counter.vhd'), 'utf8'), top: 'counter' });
+  await clickCell("/oi_/.test(c.type)");
+  const panel = await page.evaluate(() => ({
+    title: document.getElementById('d-title').textContent,
+    text: document.getElementById('d-body').textContent,
+    kv: document.querySelectorAll('#details table.kv td').length,
+  }));
+  await page.screenshot({ path: path.join(shots, `${kind}-cells-sky130.png`) });
+  await page.keyboard.press('Escape');
+  await clickCell("/dfxtp/.test(c.type)");
+  const ffText = await page.evaluate(() => document.getElementById('d-body').textContent);
+  await page.keyboard.press('Escape');
+  const sky = await page.evaluate(() => ({
+    wires: document.querySelectorAll('#view line, #view polyline').length,
+    ports: document.querySelectorAll('#view g[id^="cell_"] g[id^="port_"], #view [id*="~"]').length,
+  }));
+  const okPanel = sky.wires > 20 && /area .* µm²/.test(panel.text) && /= /.test(panel.text) && panel.kv > 0 && /flip-flop: stores D/.test(ffText);
+  if (!okPanel) failed++;
+  console.log(`${okPanel ? 'ok  ' : 'FAIL'} SKY130 counter: ${sky.wires} wire segments; details: ${panel.title}, KV ${panel.kv} cells, flip-flop ${/flip-flop/.test(ffText) ? 'described' : 'MISSING'}`);
+}
 await page.evaluate(() => { document.getElementById('target').value = 'rtl'; });
 await browser.close();
 if (server) server.close();

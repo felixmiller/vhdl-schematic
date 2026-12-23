@@ -88,13 +88,27 @@
     <label>target <select id="target">
       <option value="rtl" selected>RTL schematic</option>
       <option value="generic">generic gates (synth)</option>
-      <optgroup label="FPGA (downloads 14 MB once)">
+      <optgroup label="Gate sets via ABC (downloads 14 MB once)">
+        <option value="gates-andor">AND, OR, NOT</option>
+        <option value="gates-simple">AND, OR, XOR, MUX, NOT</option>
+        <option value="gates-nand">NAND only (and NOT)</option>
+        <option value="gates-nor">NOR only (and NOT)</option>
+        <option value="gates-cmos2">NAND, NOR, NOT</option>
+        <option value="gates-all">all 2-input gates</option>
+      </optgroup>
+      <optgroup label="FPGA (same download)">
         <option value="ice40">Lattice iCE40</option>
         <option value="ecp5">Lattice ECP5</option>
         <option value="gowin">Gowin</option>
         <option value="gatemate">Cologne Chip GateMate</option>
         <option value="gatemate-luttree">Cologne Chip GateMate (LUT trees)</option>
         <option value="xilinx">Xilinx 7-Series</option>
+      </optgroup>
+      <optgroup label="ASIC standard cells (same download)">
+        <option value="cells-cmos">CMOS example: NAND, NOR, NOT, DFF</option>
+        <option value="cells-sky130">SkyWater SKY130 (sky130_fd_sc_hd)</option>
+        <option value="cells-gf180">GlobalFoundries GF180MCU (7-track, 5 V)</option>
+        <option value="cells-ihp">IHP SG13G2</option>
       </optgroup>
     </select></label>
   </div>
@@ -121,9 +135,12 @@
     wasi-libc and LLVM runtimes MIT and Apache-2.0 WITH LLVM-exception,
     browser_wasi_shim MIT OR Apache-2.0, CodeMirror MIT, netlistsvg MIT (also its skin, which
     the colour schemes are made from; full colours are tints of the Okabe-Ito
-    palette), elkjs EPL-1.0. The FPGA targets come as a second module
-    (<code>targets/</code>, loaded on demand) that also contains ABC (see its
-    copyright notice).
+    palette), elkjs EPL-1.0. The gate sets, FPGA and standard cell targets
+    come as a second module (<code>targets/</code>, loaded on demand) that
+    also contains ABC (see its copyright notice). Standard cell libraries:
+    SkyWater SKY130, GlobalFoundries GF180MCU and IHP SG13G2, Apache-2.0,
+    reduced to cell functions and areas (timing and power data removed);
+    the CMOS example is <code>cmos_cells.lib</code> from Yosys.
     <a id="sources" href="#">Download the sources archive</a> (patches,
     build scripts, licence texts and the exact source versions).</small></p>
   </details>

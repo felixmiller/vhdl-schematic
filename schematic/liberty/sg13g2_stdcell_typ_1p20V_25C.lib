@@ -1,0 +1,1343 @@
+/************************************************************************
+
+ Copyright 2024 IHP PDK Authors
+ 
+ Licensed under the Apache License, Version 2.0 (the "License");
+ you may not use this file except in compliance with the License.
+ You may obtain a copy of the License at
+ 
+    https://www.apache.org/licenses/LICENSE-2.0
+ 
+ Unless required by applicable law or agreed to in writing, software
+ distributed under the License is distributed on an "AS IS" BASIS,
+ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ See the License for the specific language governing permissions and
+ limitations under the License. 
+ 
+************************************************************************/
+/* Source: github.com/IHP-GmbH/IHP-Open-PDK at e73adb4045731ddec21634146d536380057f6a26, ihp-sg13g2/libs.ref/sg13g2_stdcell/lib/sg13g2_stdcell_typ_1p20V_25C.lib.
+   Stripped by vhdl-schematic's schematic/liberty/liberty.py: timing,
+   power and noise data removed; cell functions and areas unchanged. */
+library (sg13g2_stdcell_typ_1p20V_25C) {
+  revision : "$Revision: 0.1.4 $";
+  delay_model : table_lookup;
+  capacitive_load_unit (1, pf);
+  current_unit : "1uA";
+  leakage_power_unit : "1pW";
+  pulling_resistance_unit : "1kohm";
+  time_unit : "1ns";
+  voltage_unit : "1V";
+  cell (sg13g2_a21o_1) {
+    area : 12.7008;
+    pin (X) {
+      direction : "output";
+      function : "((A1*A2)+B1)";
+    }
+    pin (A1) {
+      direction : "input";
+    }
+    pin (A2) {
+      direction : "input";
+    }
+    pin (B1) {
+      direction : "input";
+    }
+  }
+  cell (sg13g2_a21o_2) {
+    area : 14.5152;
+    pin (X) {
+      direction : "output";
+      function : "((A1*A2)+B1)";
+    }
+    pin (A1) {
+      direction : "input";
+    }
+    pin (A2) {
+      direction : "input";
+    }
+    pin (B1) {
+      direction : "input";
+    }
+  }
+  cell (sg13g2_a21oi_1) {
+    area : 9.072;
+    pin (Y) {
+      direction : "output";
+      function : "!((A1*A2)+B1)";
+    }
+    pin (A1) {
+      direction : "input";
+    }
+    pin (A2) {
+      direction : "input";
+    }
+    pin (B1) {
+      direction : "input";
+    }
+  }
+  cell (sg13g2_a21oi_2) {
+    area : 14.5152;
+    pin (Y) {
+      direction : "output";
+      function : "!((A1*A2)+B1)";
+    }
+    pin (A1) {
+      direction : "input";
+    }
+    pin (A2) {
+      direction : "input";
+    }
+    pin (B1) {
+      direction : "input";
+    }
+  }
+  cell (sg13g2_a221oi_1) {
+    area : 14.5152;
+    pin (Y) {
+      direction : "output";
+      function : "!((A1*A2)+(B1*B2)+C1)";
+    }
+    pin (A1) {
+      direction : "input";
+    }
+    pin (A2) {
+      direction : "input";
+    }
+    pin (B1) {
+      direction : "input";
+    }
+    pin (B2) {
+      direction : "input";
+    }
+    pin (C1) {
+      direction : "input";
+    }
+  }
+  cell (sg13g2_a22oi_1) {
+    area : 10.8486;
+    pin (Y) {
+      direction : "output";
+      function : "!((A1*A2)+(B1*B2))";
+    }
+    pin (A1) {
+      direction : "input";
+    }
+    pin (A2) {
+      direction : "input";
+    }
+    pin (B1) {
+      direction : "input";
+    }
+    pin (B2) {
+      direction : "input";
+    }
+  }
+  cell (sg13g2_and2_1) {
+    area : 9.072;
+    pin (X) {
+      direction : "output";
+      function : "(A*B)";
+    }
+    pin (A) {
+      direction : "input";
+    }
+    pin (B) {
+      direction : "input";
+    }
+  }
+  cell (sg13g2_and2_2) {
+    area : 10.8864;
+    pin (X) {
+      direction : "output";
+      function : "(A*B)";
+    }
+    pin (A) {
+      direction : "input";
+    }
+    pin (B) {
+      direction : "input";
+    }
+  }
+  cell (sg13g2_and3_1) {
+    area : 12.7008;
+    pin (X) {
+      direction : "output";
+      function : "(A*B*C)";
+    }
+    pin (A) {
+      direction : "input";
+    }
+    pin (B) {
+      direction : "input";
+    }
+    pin (C) {
+      direction : "input";
+    }
+  }
+  cell (sg13g2_and3_2) {
+    area : 12.7008;
+    pin (X) {
+      direction : "output";
+      function : "(A*B*C)";
+    }
+    pin (A) {
+      direction : "input";
+    }
+    pin (B) {
+      direction : "input";
+    }
+    pin (C) {
+      direction : "input";
+    }
+  }
+  cell (sg13g2_and4_1) {
+    area : 14.5152;
+    pin (X) {
+      direction : "output";
+      function : "(A*B*C*D)";
+    }
+    pin (A) {
+      direction : "input";
+    }
+    pin (B) {
+      direction : "input";
+    }
+    pin (C) {
+      direction : "input";
+    }
+    pin (D) {
+      direction : "input";
+    }
+  }
+  cell (sg13g2_and4_2) {
+    area : 16.3296;
+    pin (X) {
+      direction : "output";
+      function : "(A*B*C*D)";
+    }
+    pin (A) {
+      direction : "input";
+    }
+    pin (B) {
+      direction : "input";
+    }
+    pin (C) {
+      direction : "input";
+    }
+    pin (D) {
+      direction : "input";
+    }
+  }
+  cell (sg13g2_antennanp) {
+    area : 5.4432;
+    dont_touch : true;
+    dont_use : true;
+    pin (A) {
+      direction : "input";
+    }
+  }
+  cell (sg13g2_buf_1) {
+    area : 7.2576;
+    pin (X) {
+      direction : "output";
+      function : "A";
+    }
+    pin (A) {
+      direction : "input";
+    }
+  }
+  cell (sg13g2_buf_16) {
+    area : 45.36;
+    pin (X) {
+      direction : "output";
+      function : "A";
+    }
+    pin (A) {
+      direction : "input";
+    }
+  }
+  cell (sg13g2_buf_2) {
+    area : 9.072;
+    pin (X) {
+      direction : "output";
+      function : "A";
+    }
+    pin (A) {
+      direction : "input";
+    }
+  }
+  cell (sg13g2_buf_4) {
+    area : 14.5152;
+    pin (X) {
+      direction : "output";
+      function : "A";
+    }
+    pin (A) {
+      direction : "input";
+    }
+  }
+  cell (sg13g2_buf_8) {
+    area : 23.5872;
+    pin (X) {
+      direction : "output";
+      function : "A";
+    }
+    pin (A) {
+      direction : "input";
+    }
+  }
+  cell (sg13g2_decap_4) {
+    area : 7.2576;
+    dont_touch : true;
+    dont_use : true;
+  }
+  cell (sg13g2_decap_8) {
+    area : 12.7008;
+    dont_touch : true;
+    dont_use : true;
+  }
+  cell (sg13g2_dfrbp_1) {
+    area : 52.6176;
+    pin (Q) {
+      direction : "output";
+      function : "IQ";
+    }
+    pin (Q_N) {
+      direction : "output";
+      function : "IQN";
+    }
+    pin (CLK) {
+      clock : true;
+      direction : "input";
+    }
+    pin (D) {
+      direction : "input";
+    }
+    pin (RESET_B) {
+      direction : "input";
+    }
+    ff (IQ, IQN) {
+      clear : "!RESET_B";
+      clocked_on : "CLK";
+      next_state : "D";
+    }
+  }
+  cell (sg13g2_dfrbp_2) {
+    area : 54.432;
+    pin (Q) {
+      direction : "output";
+      function : "IQ";
+    }
+    pin (Q_N) {
+      direction : "output";
+      function : "IQN";
+    }
+    pin (CLK) {
+      clock : true;
+      direction : "input";
+    }
+    pin (D) {
+      direction : "input";
+    }
+    pin (RESET_B) {
+      direction : "input";
+    }
+    ff (IQ, IQN) {
+      clear : "!RESET_B";
+      clocked_on : "CLK";
+      next_state : "D";
+    }
+  }
+  cell (sg13g2_dfrbpq_1) {
+    area : 48.9888;
+    pin (Q) {
+      direction : "output";
+      function : "IQ";
+    }
+    pin (CLK) {
+      clock : true;
+      direction : "input";
+    }
+    pin (D) {
+      direction : "input";
+    }
+    pin (RESET_B) {
+      direction : "input";
+    }
+    ff (IQ, IQN) {
+      clear : "!RESET_B";
+      clocked_on : "CLK";
+      next_state : "D";
+    }
+  }
+  cell (sg13g2_dfrbpq_2) {
+    area : 50.8032;
+    pin (Q) {
+      direction : "output";
+      function : "IQ";
+    }
+    pin (CLK) {
+      clock : true;
+      direction : "input";
+    }
+    pin (D) {
+      direction : "input";
+    }
+    pin (RESET_B) {
+      direction : "input";
+    }
+    ff (IQ, IQN) {
+      clear : "!RESET_B";
+      clocked_on : "CLK";
+      next_state : "D";
+    }
+  }
+  cell (sg13g2_dlhq_1) {
+    area : 30.8448;
+    pin (Q) {
+      direction : "output";
+      function : "IQ";
+    }
+    pin (D) {
+      direction : "input";
+    }
+    pin (GATE) {
+      clock : true;
+      direction : "input";
+    }
+    latch (IQ, IQN) {
+      data_in : "D";
+      enable : "GATE";
+    }
+  }
+  cell (sg13g2_dlhr_1) {
+    area : 32.6592;
+    pin (Q) {
+      direction : "output";
+      function : "IQ";
+    }
+    pin (Q_N) {
+      direction : "output";
+      function : "IQN";
+    }
+    pin (D) {
+      direction : "input";
+    }
+    pin (GATE) {
+      clock : true;
+      direction : "input";
+    }
+    pin (RESET_B) {
+      direction : "input";
+    }
+    latch (IQ, IQN) {
+      clear : "!RESET_B";
+      data_in : "D";
+      enable : "GATE";
+    }
+  }
+  cell (sg13g2_dlhrq_1) {
+    area : 27.216;
+    pin (Q) {
+      direction : "output";
+      function : "IQ";
+    }
+    pin (D) {
+      direction : "input";
+    }
+    pin (GATE) {
+      clock : true;
+      direction : "input";
+    }
+    pin (RESET_B) {
+      direction : "input";
+    }
+    latch (IQ, IQN) {
+      clear : "!RESET_B";
+      data_in : "D";
+      enable : "GATE";
+    }
+  }
+  cell (sg13g2_dllr_1) {
+    area : 34.4736;
+    pin (Q) {
+      direction : "output";
+      function : "IQ";
+    }
+    pin (Q_N) {
+      direction : "output";
+      function : "IQN";
+    }
+    pin (D) {
+      direction : "input";
+    }
+    pin (GATE_N) {
+      clock : true;
+      direction : "input";
+    }
+    pin (RESET_B) {
+      direction : "input";
+    }
+    latch (IQ, IQN) {
+      clear : "!RESET_B";
+      data_in : "D";
+      enable : "!GATE_N";
+    }
+  }
+  cell (sg13g2_dllrq_1) {
+    area : 29.0304;
+    pin (Q) {
+      direction : "output";
+      function : "IQ";
+    }
+    pin (D) {
+      direction : "input";
+    }
+    pin (GATE_N) {
+      clock : true;
+      direction : "input";
+    }
+    pin (RESET_B) {
+      direction : "input";
+    }
+    latch (IQ, IQN) {
+      clear : "!RESET_B";
+      data_in : "D";
+      enable : "!GATE_N";
+    }
+  }
+  cell (sg13g2_dlygate4sd1_1) {
+    area : 14.5152;
+    pin (X) {
+      direction : "output";
+      function : "A";
+    }
+    pin (A) {
+      direction : "input";
+    }
+  }
+  cell (sg13g2_dlygate4sd2_1) {
+    area : 14.5152;
+    pin (X) {
+      direction : "output";
+      function : "A";
+    }
+    pin (A) {
+      direction : "input";
+    }
+  }
+  cell (sg13g2_dlygate4sd3_1) {
+    area : 16.3296;
+    pin (X) {
+      direction : "output";
+      function : "A";
+    }
+    pin (A) {
+      direction : "input";
+    }
+  }
+  cell (sg13g2_ebufn_2) {
+    area : 18.144;
+    pin (Z) {
+      direction : "output";
+      function : "A";
+      three_state : "TE_B";
+    }
+    pin (A) {
+      direction : "input";
+    }
+    pin (TE_B) {
+      direction : "input";
+    }
+  }
+  cell (sg13g2_ebufn_4) {
+    area : 27.216;
+    pin (Z) {
+      direction : "output";
+      function : "A";
+      three_state : "TE_B";
+    }
+    pin (A) {
+      direction : "input";
+    }
+    pin (TE_B) {
+      direction : "input";
+    }
+  }
+  cell (sg13g2_ebufn_8) {
+    area : 45.36;
+    pin (Z) {
+      direction : "output";
+      function : "A";
+      three_state : "TE_B";
+    }
+    pin (A) {
+      direction : "input";
+    }
+    pin (TE_B) {
+      direction : "input";
+    }
+  }
+  cell (sg13g2_einvn_2) {
+    area : 16.3296;
+    pin (Z) {
+      direction : "output";
+      function : "!(A)";
+      three_state : "TE_B";
+    }
+    pin (A) {
+      direction : "input";
+    }
+    pin (TE_B) {
+      direction : "input";
+    }
+  }
+  cell (sg13g2_einvn_4) {
+    area : 23.5872;
+    pin (Z) {
+      direction : "output";
+      function : "!(A)";
+      three_state : "TE_B";
+    }
+    pin (A) {
+      direction : "input";
+    }
+    pin (TE_B) {
+      direction : "input";
+    }
+  }
+  cell (sg13g2_einvn_8) {
+    area : 39.9168;
+    pin (Z) {
+      direction : "output";
+      function : "!(A)";
+      three_state : "TE_B";
+    }
+    pin (A) {
+      direction : "input";
+    }
+    pin (TE_B) {
+      direction : "input";
+    }
+  }
+  cell (sg13g2_fill_1) {
+    area : 1.8144;
+    dont_touch : true;
+    dont_use : true;
+  }
+  cell (sg13g2_fill_2) {
+    area : 3.6288;
+    dont_touch : true;
+    dont_use : true;
+  }
+  cell (sg13g2_fill_4) {
+    area : 7.2576;
+    dont_touch : true;
+    dont_use : true;
+  }
+  cell (sg13g2_fill_8) {
+    area : 14.5152;
+    dont_touch : true;
+    dont_use : true;
+  }
+  cell (sg13g2_inv_1) {
+    area : 5.4432;
+    pin (Y) {
+      direction : "output";
+      function : "!(A)";
+    }
+    pin (A) {
+      direction : "input";
+    }
+  }
+  cell (sg13g2_inv_16) {
+    area : 34.4736;
+    pin (Y) {
+      direction : "output";
+      function : "!(A)";
+    }
+    pin (A) {
+      direction : "input";
+    }
+  }
+  cell (sg13g2_inv_2) {
+    area : 7.2576;
+    pin (Y) {
+      direction : "output";
+      function : "!(A)";
+    }
+    pin (A) {
+      direction : "input";
+    }
+  }
+  cell (sg13g2_inv_4) {
+    area : 10.8864;
+    pin (Y) {
+      direction : "output";
+      function : "!(A)";
+    }
+    pin (A) {
+      direction : "input";
+    }
+  }
+  cell (sg13g2_inv_8) {
+    area : 18.144;
+    pin (Y) {
+      direction : "output";
+      function : "!(A)";
+    }
+    pin (A) {
+      direction : "input";
+    }
+  }
+  cell (sg13g2_lgcp_1) {
+    area : 27.216;
+    dont_use : true;
+    statetable ("CLK GATE", "int_GATE") {
+      table : "L L : - : L ,                L H : - : H ,                H - : - : N ";
+    }
+    pin (int_GATE) {
+      direction : "internal";
+      internal_node : "int_GATE";
+    }
+    pin (GCLK) {
+      direction : "output";
+      state_function : "CLK * int_GATE";
+    }
+    pin (CLK) {
+      clock : true;
+      direction : "input";
+    }
+    pin (GATE) {
+      direction : "input";
+    }
+  }
+  cell (sg13g2_mux2_1) {
+    area : 18.144;
+    pin (X) {
+      direction : "output";
+      function : "(!S*A0)+(S*A1)";
+    }
+    pin (A0) {
+      direction : "input";
+    }
+    pin (A1) {
+      direction : "input";
+    }
+    pin (S) {
+      direction : "input";
+    }
+  }
+  cell (sg13g2_mux2_2) {
+    area : 19.9584;
+    pin (X) {
+      direction : "output";
+      function : "(!S*A0)+(S*A1)";
+    }
+    pin (A0) {
+      direction : "input";
+    }
+    pin (A1) {
+      direction : "input";
+    }
+    pin (S) {
+      direction : "input";
+    }
+  }
+  cell (sg13g2_mux4_1) {
+    area : 38.1024;
+    pin (X) {
+      direction : "output";
+      function : "(A0*(!S0*!S1))+(A1*(S0*!S1))+(A2*(!S0*S1))+(A3*(S0*S1))";
+    }
+    pin (A0) {
+      direction : "input";
+    }
+    pin (A1) {
+      direction : "input";
+    }
+    pin (A2) {
+      direction : "input";
+    }
+    pin (A3) {
+      direction : "input";
+    }
+    pin (S0) {
+      direction : "input";
+    }
+    pin (S1) {
+      direction : "input";
+    }
+  }
+  cell (sg13g2_nand2_1) {
+    area : 7.2576;
+    pin (Y) {
+      direction : "output";
+      function : "!(A*B)";
+    }
+    pin (A) {
+      direction : "input";
+    }
+    pin (B) {
+      direction : "input";
+    }
+  }
+  cell (sg13g2_nand2_2) {
+    area : 10.8864;
+    pin (Y) {
+      direction : "output";
+      function : "!(A*B)";
+    }
+    pin (A) {
+      direction : "input";
+    }
+    pin (B) {
+      direction : "input";
+    }
+  }
+  cell (sg13g2_nand2b_1) {
+    area : 9.072;
+    pin (Y) {
+      direction : "output";
+      function : "!(!A_N*B)";
+    }
+    pin (A_N) {
+      direction : "input";
+    }
+    pin (B) {
+      direction : "input";
+    }
+  }
+  cell (sg13g2_nand2b_2) {
+    area : 14.5152;
+    pin (Y) {
+      direction : "output";
+      function : "!(!A_N*B)";
+    }
+    pin (A_N) {
+      direction : "input";
+    }
+    pin (B) {
+      direction : "input";
+    }
+  }
+  cell (sg13g2_nand3_1) {
+    area : 9.072;
+    pin (Y) {
+      direction : "output";
+      function : "!(A*B*C)";
+    }
+    pin (A) {
+      direction : "input";
+    }
+    pin (B) {
+      direction : "input";
+    }
+    pin (C) {
+      direction : "input";
+    }
+  }
+  cell (sg13g2_nand3b_1) {
+    area : 12.7008;
+    pin (Y) {
+      direction : "output";
+      function : "!(!A_N*B*C)";
+    }
+    pin (A_N) {
+      direction : "input";
+    }
+    pin (B) {
+      direction : "input";
+    }
+    pin (C) {
+      direction : "input";
+    }
+  }
+  cell (sg13g2_nand4_1) {
+    area : 10.8864;
+    pin (Y) {
+      direction : "output";
+      function : "!(A*B*C*D)";
+    }
+    pin (A) {
+      direction : "input";
+    }
+    pin (B) {
+      direction : "input";
+    }
+    pin (C) {
+      direction : "input";
+    }
+    pin (D) {
+      direction : "input";
+    }
+  }
+  cell (sg13g2_nor2_1) {
+    area : 7.2576;
+    pin (Y) {
+      direction : "output";
+      function : "!(A+B)";
+    }
+    pin (A) {
+      direction : "input";
+    }
+    pin (B) {
+      direction : "input";
+    }
+  }
+  cell (sg13g2_nor2_2) {
+    area : 10.8864;
+    pin (Y) {
+      direction : "output";
+      function : "!(A+B)";
+    }
+    pin (A) {
+      direction : "input";
+    }
+    pin (B) {
+      direction : "input";
+    }
+  }
+  cell (sg13g2_nor2b_1) {
+    area : 9.072;
+    pin (Y) {
+      direction : "output";
+      function : "!(A+!B_N)";
+    }
+    pin (A) {
+      direction : "input";
+    }
+    pin (B_N) {
+      direction : "input";
+    }
+  }
+  cell (sg13g2_nor2b_2) {
+    area : 12.7008;
+    pin (Y) {
+      direction : "output";
+      function : "!(A+!B_N)";
+    }
+    pin (A) {
+      direction : "input";
+    }
+    pin (B_N) {
+      direction : "input";
+    }
+  }
+  cell (sg13g2_nor3_1) {
+    area : 9.072;
+    pin (Y) {
+      direction : "output";
+      function : "!(A+B+C)";
+    }
+    pin (A) {
+      direction : "input";
+    }
+    pin (B) {
+      direction : "input";
+    }
+    pin (C) {
+      direction : "input";
+    }
+  }
+  cell (sg13g2_nor3_2) {
+    area : 16.3296;
+    pin (Y) {
+      direction : "output";
+      function : "!(A+B+C)";
+    }
+    pin (A) {
+      direction : "input";
+    }
+    pin (B) {
+      direction : "input";
+    }
+    pin (C) {
+      direction : "input";
+    }
+  }
+  cell (sg13g2_nor4_1) {
+    area : 10.8864;
+    pin (Y) {
+      direction : "output";
+      function : "!(A+B+C+D)";
+    }
+    pin (A) {
+      direction : "input";
+    }
+    pin (B) {
+      direction : "input";
+    }
+    pin (C) {
+      direction : "input";
+    }
+    pin (D) {
+      direction : "input";
+    }
+  }
+  cell (sg13g2_nor4_2) {
+    area : 21.7728;
+    pin (Y) {
+      direction : "output";
+      function : "!(A+B+C+D)";
+    }
+    pin (A) {
+      direction : "input";
+    }
+    pin (B) {
+      direction : "input";
+    }
+    pin (C) {
+      direction : "input";
+    }
+    pin (D) {
+      direction : "input";
+    }
+  }
+  cell (sg13g2_o21ai_1) {
+    area : 9.072;
+    pin (Y) {
+      direction : "output";
+      function : "!((A1+A2)*B1)";
+    }
+    pin (A1) {
+      direction : "input";
+    }
+    pin (A2) {
+      direction : "input";
+    }
+    pin (B1) {
+      direction : "input";
+    }
+  }
+  cell (sg13g2_or2_1) {
+    area : 9.072;
+    pin (X) {
+      direction : "output";
+      function : "(A+B)";
+    }
+    pin (A) {
+      direction : "input";
+    }
+    pin (B) {
+      direction : "input";
+    }
+  }
+  cell (sg13g2_or2_2) {
+    area : 10.8864;
+    pin (X) {
+      direction : "output";
+      function : "(A+B)";
+    }
+    pin (A) {
+      direction : "input";
+    }
+    pin (B) {
+      direction : "input";
+    }
+  }
+  cell (sg13g2_or3_1) {
+    area : 12.7008;
+    pin (X) {
+      direction : "output";
+      function : "(A+B+C)";
+    }
+    pin (A) {
+      direction : "input";
+    }
+    pin (B) {
+      direction : "input";
+    }
+    pin (C) {
+      direction : "input";
+    }
+  }
+  cell (sg13g2_or3_2) {
+    area : 14.5152;
+    pin (X) {
+      direction : "output";
+      function : "(A+B+C)";
+    }
+    pin (A) {
+      direction : "input";
+    }
+    pin (B) {
+      direction : "input";
+    }
+    pin (C) {
+      direction : "input";
+    }
+  }
+  cell (sg13g2_or4_1) {
+    area : 14.5152;
+    pin (X) {
+      direction : "output";
+      function : "(A+B+C+D)";
+    }
+    pin (A) {
+      direction : "input";
+    }
+    pin (B) {
+      direction : "input";
+    }
+    pin (C) {
+      direction : "input";
+    }
+    pin (D) {
+      direction : "input";
+    }
+  }
+  cell (sg13g2_or4_2) {
+    area : 16.3296;
+    pin (X) {
+      direction : "output";
+      function : "(A+B+C+D)";
+    }
+    pin (A) {
+      direction : "input";
+    }
+    pin (B) {
+      direction : "input";
+    }
+    pin (C) {
+      direction : "input";
+    }
+    pin (D) {
+      direction : "input";
+    }
+  }
+  cell (sg13g2_sdfbbp_1) {
+    area : 63.504;
+    dont_touch : true;
+    dont_use : true;
+    pin (Q) {
+      direction : output;
+      function : "IQ";
+    }
+    pin (Q_N) {
+      direction : output;
+      function : "IQN";
+    }
+    pin (CLK) {
+      clock : true;
+      direction : input;
+    }
+    pin (D) {
+      direction : input;
+    }
+    pin (RESET_B) {
+      direction : input;
+    }
+    pin (SCD) {
+      direction : input;
+    }
+    pin (SCE) {
+      direction : input;
+    }
+    pin (SET_B) {
+      direction : input;
+    }
+    ff (IQ, IQN) {
+      clear : "!RESET_B";
+      clear_preset_var1 : "H";
+      clear_preset_var2 : "L";
+      clocked_on : "CLK";
+      next_state : "(SCE*SCD)+(!SCE*D)";
+      preset : "!SET_B";
+    }
+  }
+  cell (sg13g2_sdfrbp_1) {
+    area : 68.9472;
+    pin (Q) {
+      direction : output;
+      function : "IQ";
+    }
+    pin (Q_N) {
+      direction : output;
+      function : "IQN";
+    }
+    pin (CLK) {
+      clock : true;
+      direction : input;
+    }
+    pin (D) {
+      direction : input;
+    }
+    pin (RESET_B) {
+      direction : input;
+    }
+    pin (SCD) {
+      direction : input;
+    }
+    pin (SCE) {
+      direction : input;
+    }
+    ff (IQ, IQN) {
+      clear : "!RESET_B";
+      clocked_on : "CLK";
+      next_state : "(SCE*SCD)+(!SCE*D)";
+    }
+  }
+  cell (sg13g2_sdfrbp_2) {
+    area : 72.576;
+    pin (Q) {
+      direction : output;
+      function : "IQ";
+    }
+    pin (Q_N) {
+      direction : output;
+      function : "IQN";
+    }
+    pin (CLK) {
+      clock : true;
+      direction : input;
+    }
+    pin (D) {
+      direction : input;
+    }
+    pin (RESET_B) {
+      direction : input;
+    }
+    pin (SCD) {
+      direction : input;
+    }
+    pin (SCE) {
+      direction : input;
+    }
+    ff (IQ, IQN) {
+      clear : "!RESET_B";
+      clocked_on : "CLK";
+      next_state : "(SCE*SCD)+(!SCE*D)";
+    }
+  }
+  cell (sg13g2_sdfrbpq_1) {
+    area : 63.504;
+    pin (Q) {
+      direction : output;
+      function : "IQ";
+    }
+    pin (CLK) {
+      clock : true;
+      direction : input;
+    }
+    pin (D) {
+      direction : input;
+    }
+    pin (RESET_B) {
+      direction : input;
+    }
+    pin (SCD) {
+      direction : input;
+    }
+    pin (SCE) {
+      direction : input;
+    }
+    ff (IQ, IQN) {
+      clear : "!RESET_B";
+      clocked_on : "CLK";
+      next_state : "(SCE*SCD)+(!SCE*D)";
+    }
+  }
+  cell (sg13g2_sdfrbpq_2) {
+    area : 72.576;
+    pin (Q) {
+      direction : output;
+      function : "IQ";
+    }
+    pin (CLK) {
+      clock : true;
+      direction : input;
+    }
+    pin (D) {
+      direction : input;
+    }
+    pin (RESET_B) {
+      direction : input;
+    }
+    pin (SCD) {
+      direction : input;
+    }
+    pin (SCE) {
+      direction : input;
+    }
+    ff (IQ, IQN) {
+      clear : "!RESET_B";
+      clocked_on : "CLK";
+      next_state : "(SCE*SCD)+(!SCE*D)";
+    }
+  }
+  cell (sg13g2_sighold) {
+    area : 9.072;
+    dont_touch : true;
+    dont_use : true;
+    pin (SH) {
+      direction : "inout";
+    }
+  }
+  cell (sg13g2_slgcp_1) {
+    area : 30.8448;
+    dont_touch : true;
+    dont_use : true;
+    statetable ("CLK GATE SCE", "int_GATE") {
+      table : "L L L : - : L,                L L H : - : H,                L H L : - : H,                L H H : - : H,                H - - : - : N";
+    }
+    pin (int_GATE) {
+      direction : "internal";
+      internal_node : "int_GATE";
+    }
+    pin (GCLK) {
+      direction : "output";
+      state_function : "CLK * int_GATE";
+    }
+    pin (CLK) {
+      clock : true;
+      direction : "input";
+    }
+    pin (GATE) {
+      direction : "input";
+    }
+    pin (SCE) {
+      direction : "input";
+    }
+  }
+  cell (sg13g2_tiehi) {
+    area : 7.2576;
+    pin (L_HI) {
+      direction : "output";
+      function : "1";
+    }
+  }
+  cell (sg13g2_tielo) {
+    area : 7.2576;
+    pin (L_LO) {
+      direction : "output";
+      function : "0";
+    }
+  }
+  cell (sg13g2_xnor2_1) {
+    area : 14.5152;
+    pin (Y) {
+      direction : "output";
+      function : "!(A^B)";
+    }
+    pin (A) {
+      direction : "input";
+    }
+    pin (B) {
+      direction : "input";
+    }
+  }
+  cell (sg13g2_xor2_1) {
+    area : 14.5152;
+    pin (X) {
+      direction : "output";
+      function : "(A^B)";
+    }
+    pin (A) {
+      direction : "input";
+    }
+    pin (B) {
+      direction : "input";
+    }
+  }
+}
