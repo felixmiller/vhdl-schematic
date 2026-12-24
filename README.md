@@ -20,12 +20,15 @@ accumulator) with a testbench each from
 
 The testbench tab and "Simulate" run the design with GHDL's interpreter
 (GHDL compiled to WebAssembly with emscripten, in its own worker). Reports
-and failed assertions are marked in the editors; the waveforms (FST, the
-format GHDL's interpreter writes) appear in
-[Surfer](https://surfer-project.org/) next to the schematic and can be
-downloaded. Simulator (1.5 MB) and Surfer (4.4 MB) are loaded on first use
-from `docs/sim/` and `docs/surfer/`, so they need the hosted page or a web
-server.
+and failed assertions are marked in the editors. The waveforms appear in a
+panel below the schematic; its cursor sets the values shown in the
+schematic: wire colours for single bits, values on buses, taken from the
+simulation for named signals and computed through the cells for the other
+nets (also for gate-level, FPGA and standard cell targets). The waveforms
+(FST, the format GHDL's interpreter writes) can be downloaded or opened in
+[Surfer](https://surfer-project.org/). Simulator (1.5 MB) and Surfer
+(4.4 MB) are loaded on first use from `docs/sim/` and `docs/surfer/`, so
+they need the hosted page or a web server.
 
 A target selector also shows the design after synthesis:
 

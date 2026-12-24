@@ -476,7 +476,20 @@ if (page_url.startsWith('file:')) {
     console.log(`${ok ? 'ok  ' : 'FAIL'} simulate ${ex.name}: ${r.top}, ${r.statusText}, FST ${r.wave} bytes`);
     if (i === 6) await page.screenshot({ path: path.join(shots, `${kind}-surfer-fsm.png`) });
     if (i === 0) {
-      // Surfer: starts in the iframe and gets the waveform.
+      // Built-in waveform panel: the testbench's signals, the cursor at the
+      // end, values on every net of the schematic.
+      const wv = await page.evaluate(() => ({
+        rows: window.schematic.waveView.rows(), annotated: window.schematic.annotated,
+        labels: [...document.querySelectorAll('#view svg text.wv-label')].map((x) => x.textContent),
+      }));
+      const q = wv.rows.find((r) => r.name === 'q[3:0]');
+      const okW = q && q.value === '0100' && wv.annotated && wv.annotated.nets === wv.annotated.of && wv.labels.includes('0100');
+      if (!okW) failed++;
+      console.log(`${okW ? 'ok  ' : 'FAIL'} waveform panel: ${wv.rows.length} rows, q = ${q ? q.value : '-'}, `
+        + `schematic: ${wv.annotated ? `${wv.annotated.nets} of ${wv.annotated.of} nets` : 'no values'}, labels ${wv.labels.join(' ')}`);
+      await page.screenshot({ path: path.join(shots, `${kind}-waveview.png`) });
+      // Surfer: starts in the iframe (when its tab is opened) and gets the waveform.
+      await page.click('#pane-wave');
       const shown = await page.evaluate(() => window.schematic.surferShown.then(() => true, (e) => String(e)));
       await page.waitForTimeout(2500);
       const frame = page.frames().find((f) => /surfer\/index\.html$/.test(f.url()));
@@ -487,7 +500,47 @@ if (page_url.startsWith('file:')) {
       if (!okS) failed++;
       console.log(`${okS ? 'ok  ' : 'FAIL'} Surfer: ${shown === true ? 'started, waveform sent' : shown}${inFrame?.msg ? `, says "${inFrame.msg}"` : ''}`);
       await page.screenshot({ path: path.join(shots, `${kind}-surfer.png`) });
+      await page.click('#pane-schematic');
     }
+  }
+  // Values on the schematic, computed through the cells: the outputs
+  // computed from inputs and registers must match the simulation at 12
+  // cursor times, for several examples and targets.
+  for (const exName of ['01-counter', '05-alu', '07-fsm', '03-seg7']) {
+    const ex = examples.find((e) => e.name === exName);
+    await page.selectOption('#example', String(examples.indexOf(ex)));
+    await page.evaluate(() => window.schematic.exampleRun);
+    await simulate(`values-${exName}`);
+    for (const t of ['rtl', 'generic', 'gates-nand', 'ice40', 'xilinx', 'cells-sky130', 'cells-ihp']) {
+      if (t === 'xilinx' && exName !== '05-alu') continue;
+      await page.evaluate((v) => { document.getElementById('target').value = v; }, t);
+      await page.evaluate(() => window.schematic.show());
+      const res = await page.evaluate(() => {
+        const end = window.schematic.lastSimEnd ?? null;
+        const v = window.schematic.waveView;
+        const out = { checked: 0, wrong: 0, unknown: 0, nets: 0, of: 0 };
+        const tEnd = v.cursor;
+        for (let k = 1; k <= 12; k++) {
+          const t = Math.round(tEnd * k / 12);
+          v.setCursor(t);
+          const r = window.schematic.checkValues(t);
+          if (!r) return null;
+          out.checked += r.checked; out.wrong += r.wrong; out.unknown += r.unknown;
+          out.nets += window.schematic.annotated.nets; out.of += window.schematic.annotated.of;
+        }
+        void end;
+        return out;
+      });
+      // The state machine on synthesis targets: synth re-encodes the state
+      // register (one-hot), so there is nothing to compute; nothing wrong.
+      const reencoded = exName === '07-fsm' && t !== 'rtl';
+      const okV = res && (res.checked > 0 || reencoded) && res.wrong === 0;
+      if (!okV) failed++;
+      console.log(`${okV ? 'ok  ' : 'FAIL'} values ${exName} on ${t}: ${res ? `${res.checked} output bits checked, ${res.wrong} wrong, ${res.unknown} unknown; `
+        + `${Math.round(100 * res.nets / res.of)}% of the nets known` : 'no instance found'}`);
+      if (exName === '07-fsm' && t === 'rtl') await page.screenshot({ path: path.join(shots, `${kind}-values-fsm.png`) });
+    }
+    await page.evaluate(() => { document.getElementById('target').value = 'rtl'; });
   }
   const counter = examples[0];
   // A failing assertion: marked in the testbench, counted in the status.

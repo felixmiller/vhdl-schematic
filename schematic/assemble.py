@@ -20,6 +20,8 @@ EMBED = [
     ("worker-b64", "worker.js.gz"),
     ("simworker-b64", "sim-worker.js.gz"),
     ("editor-b64", "editor.js.gz"),
+    ("fst-b64", "fst.js.gz"),
+    ("wave-b64", "wave.js.gz"),
     ("elk-b64", "elk.js.gz"),
     ("netlistsvg-b64", "netlistsvg.js.gz"),
     ("skin-colour-b64", "skin-colour.svg.gz"),

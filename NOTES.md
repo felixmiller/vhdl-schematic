@@ -945,3 +945,56 @@ GHDL sources).
   an analysis error in the testbench is reported, an endless testbench is
   stopped (4 s limit in the test) and the next run works. 22 of 22 from
   disk, 82 of 82 over HTTP, Chrome 156 and Firefox 146.
+
+## Waveform panel with values on the schematic (2026-12-23)
+
+- `schematic/fst.js`: FST reader in JavaScript for what GHDL writes,
+  following the reader in fstapi.c (GTKWave, MIT, bundled in GHDL): gzip
+  wrapper (GHDL repacks on close), header, geometry, hierarchy (gzip, LZ4,
+  LZ4 twice), value change blocks (frame, zlib time table, chain table of
+  the dynamic alias kinds 5 and 8, per-signal data LZ4 / zlib / raw; 1-bit
+  codes `xzhuwl-?`, packed or raw vectors, reals), enum tables (attribute
+  "type count literals... values..."). Gzip and zlib through the browser's
+  DecompressionStream, LZ4 block decoding in 30 lines. Checked against
+  `fst2vcd` (GTKWave, /usr/bin) on the FST files of all eight example
+  testbenches and a testbench with U/X/Z/W/L/H/-, bit, integer, real,
+  enumeration, record and array signals: identical changes for every
+  variable.
+- GHDL's interpreter and FST: std_logic as characters (`UX01ZWLH-`),
+  enumerations as the index in 8 or 32 bits with an enum table, integers
+  as 32/64-bit binary, reals as doubles; scope component = entity name of
+  an instance.
+- `schematic/wave.js`: canvas viewer below the schematic (divider can be
+  dragged). Scope tree (testbench open, instances collapsed), 1-bit traces,
+  buses with values (radix auto: binary up to 8 bits, else hex; binary,
+  hex, unsigned, signed), enumeration names, integers, reals; time axis in
+  fitting units; click sets the cursor, drag or Shift+wheel pans,
+  Ctrl+wheel and buttons zoom, ◀ ▶ and arrow keys step to the previous or
+  next change (of the selected signal, else of all shown). Cursor starts at
+  the end of the simulation. Surfer moved to its own tab, loaded when the
+  tab is opened.
+- Values on the schematic at the cursor: the FST scope whose component is
+  the schematic's top entity; named nets of the top module (netnames
+  without hide_name, `a.b` into sub-scopes) get the simulated value, the
+  rightmost character being bit 0. Enumerations only where the net width
+  is GHDL's binary encoding (`synth` re-encodes state registers one-hot:
+  those stay without values rather than wrong ones). The other nets are
+  computed: Yosys's word-level cells ($not, $and ... $xnor, reductions,
+  logic ops, $add $sub $mul $div $mod $neg, comparisons, shifts, $mux,
+  $pmux, with 0/1/x), gates, LUTs, LUT trees and standard cells through the
+  functions the details panel already decodes, and the carry cells
+  SB_CARRY, CARRY4, CC_ADDF. netlistsvg draws constants as cells on nets of
+  its own: their values come from comparing its copy of the netlist with
+  the original. Wires: 1 green (thick), 0 blue, X vermillion dashed, Z
+  purple dashed (Okabe-Ito); buses black with a value label on their
+  longest horizontal segment.
+- When the simulation's design differs from the drawn schematic, Simulate
+  draws the schematic again (with the selected target) and keeps the
+  simulation's status line.
+- Test (over HTTP): counter panel rows and values, all 14 nets annotated;
+  for counter, ALU, state machine and 7-segment decoder on RTL, generic
+  gates, NAND, iCE40, SKY130, IHP (and ALU on Xilinx), at 12 cursor
+  times the output ports computed from inputs and registers through the
+  cells equal the simulation (0 wrong of 60 to 84 bits per case; 100% of
+  the nets known except the re-encoded state machine). 22 of 22 from disk,
+  108 of 108 over HTTP, Chrome 156 and Firefox 146.

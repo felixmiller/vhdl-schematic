@@ -765,6 +765,19 @@ async function draw(json, keepView) {
     if (sc) c.type = sc.short;
   }
   const rendered = await netlistsvg.render(currentSkin(), drawn);
+  // netlistsvg replaced constant bits in its copy by nets of its own (drawn
+  // from constant cells): their values, for the values on the schematic.
+  const constBits = new Map();
+  const drawnTop = drawn.modules[topName];
+  const pairs = [
+    ...Object.entries(topModule.cells || {}).flatMap(([n, c]) => Object.entries(c.connections || {})
+      .map(([p, bits]) => [bits, drawnTop.cells?.[n]?.connections?.[p]])),
+    ...Object.entries(topModule.ports || {}).map(([n, p]) => [p.bits, drawnTop.ports?.[n]?.bits]),
+  ];
+  for (const [orig, copy] of pairs) {
+    if (!copy) continue;
+    orig.forEach((b, i) => { if ((b === '0' || b === '1') && typeof copy[i] === 'number') constBits.set(copy[i], b); });
+  }
   // The skin's aliases (primitive names per template) are copied into every
   // cell: not needed in the drawing.
   const svgText = typeof rendered === 'string' ? rendered.replace(/<s:alias\b[^>]*\/>\s*/g, '') : rendered;
@@ -772,7 +785,8 @@ async function draw(json, keepView) {
   const drawMs = performance.now() - t1;
   $('view').innerHTML = svgText;
   view.svg = $('view').querySelector('svg');
-  state.drawn = { netlist, top: topName };
+  state.drawn = { netlist, top: topName, fns: new Map(), constBits };
+  annotateSchematic();
   // Keep the selection across a redraw (colour switch), else close it.
   const again = keepView && sel.id ? [...$('view').querySelectorAll('g[id^="cell_"]')].find((g) => g.id === sel.id) : null;
   select(again || null);
@@ -839,6 +853,7 @@ async function show() {
   }
   try {
     showPane('schematic');
+    state.drawnCode = getCode();
     const d = await draw(json, false);
     download('dl-json', json, 'application/json');
     state.netlistJson = json;
@@ -864,20 +879,30 @@ $('status').onclick = () => {
   VhdlEditor.jumpTo(j.tab === 'design' ? editor : tbEditor, j.msg);
 };
 
-// Right side: schematic or waveforms.
+// Right side: the schematic (with the waveform panel below it after a
+// simulation) or the waveforms in Surfer.
 function showPane(name) {
   const wave = name === 'wave';
-  $('view').hidden = wave;
+  $('viewbox').hidden = wave;
+  $('wavepanel').hidden = wave || !state.fst;
   $('schematic-tools').hidden = wave;
   $('wave').hidden = !wave;
   $('wave-tools').hidden = !wave;
-  if (wave) $('details').hidden = true;
-  else if (sel.info) $('details').hidden = false;
   $('pane-schematic').classList.toggle('on', !wave);
   $('pane-wave').classList.toggle('on', wave);
+  state.pane = name;
+  if (wave && state.wave && surferWave !== state.wave) {
+    surferWave = state.wave;
+    state.surferShown = showWave(state.wave, state.waveTop).catch((e) => {
+      $('wave-hint').textContent = `The waveform viewer did not start (${e.message}); the FST file is in the toolbar.`;
+      throw e;
+    });
+  }
 }
+let surferWave = null;
 $('pane-schematic').onclick = () => showPane('schematic');
 $('pane-wave').onclick = () => showPane('wave');
+state.showPane = showPane;
 
 // Simulation: GHDL for the browser (emscripten build of the same GHDL,
 // --interp) in a worker of its own, loaded on first use from sim/ next to
@@ -1001,22 +1026,42 @@ async function simulate() {
     return res;
   }
   const end = /simulation (?:finished|stopped)[^@\n]*@(\S+)/.exec(log);
-  setStatus(`simulated${end ? ` to ${end[1]}` : ''} in ${(ms / 1000).toFixed(2)} s`
-    + (reports ? `, ${reports} report${reports > 1 ? 's' : ''}` : '')
-    + (errors ? `, ${errors} error${errors > 1 ? 's' : ''} (marked in the editor)` : ''), errors > 0);
-  if (firstError) $('status').classList.add('jump');
+  const simStatus = () => {
+    setStatus(`simulated${end ? ` to ${end[1]}` : ''} in ${(ms / 1000).toFixed(2)} s`
+      + (reports ? `, ${reports} report${reports > 1 ? 's' : ''}` : '')
+      + (errors ? `, ${errors} error${errors > 1 ? 's' : ''} (marked in the editor)` : ''), errors > 0);
+    if (firstError) $('status').classList.add('jump');
+  };
+  simStatus();
   result.wave = wave;
   state.wave = wave;
+  state.waveTop = top;
   download('dl-fst', wave, 'application/octet-stream');
   $('wave-info').textContent = `${top}${end ? `, 0 to ${end[1]}` : ''}`;
   state.lastSim = result;
+  try {
+    state.fst = await Fst.read(wave);
+    result.signals = state.fst.signals.length - 1;
+  } catch (e) {
+    result.error = `cannot read the waveform: ${e.message}`;
+    setStatus(result.error, true);
+  }
   $('simulate').disabled = false;
   $('run').disabled = false;
-  showPane('wave');
-  state.surferShown = showWave(wave, top).catch((e) => {
-    $('wave-hint').textContent = `The waveform viewer did not start (${e.message}); the FST file is in the toolbar.`;
-    throw e;
-  });
+  if (state.fst) {
+    if (state.pane === 'wave') showPane('wave');
+    else showPane('schematic');
+    waveView.load(state.fst);
+    // Values on the schematic need the schematic of this design.
+    if (!state.drawn || state.drawnCode !== getCode()) {
+      // The schematic's run sets its own status: the simulation's comes back.
+      const jump = state.jump;
+      await show();
+      state.jump = jump;
+      simStatus();
+    }
+    annotateSchematic();
+  }
   return result;
 }
 $('simulate').onclick = simulate;
@@ -1078,6 +1123,353 @@ $('sources').onclick = async (ev) => {
   a.click();
 };
 
+// Waveform panel (wave.js, a canvas viewer of the FST read by fst.js) below
+// the schematic; its cursor time sets the values shown in the schematic.
+let waveView = null;
+function initWaveView() {
+  waveView = WaveView.create($('waveview'), { onCursor: () => annotateSchematic() });
+  $('wv-prev').onclick = () => waveView.step(-1);
+  $('wv-next').onclick = () => waveView.step(1);
+  $('wv-zoom-in').onclick = () => waveView.zoom(1.5);
+  $('wv-zoom-out').onclick = () => waveView.zoom(1 / 1.5);
+  $('wv-fit').onclick = () => waveView.fit();
+  $('wv-radix').onchange = () => { waveView.setRadix($('wv-radix').value); annotateSchematic(); };
+  $('wv-values').onchange = () => annotateSchematic();
+  // Divider between schematic and waveforms.
+  $('wave-split').onpointerdown = (ev) => {
+    const panel = $('wavepanel');
+    const total = panel.parentElement.getBoundingClientRect();
+    const move = (e) => {
+      const h = Math.min(Math.max(total.bottom - e.clientY, 90), total.height - 120);
+      panel.style.height = `${h}px`;
+    };
+    const up = () => { window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+    ev.preventDefault();
+  };
+  state.waveView = waveView;
+}
+
+// Values on the schematic at the waveform cursor. Named nets of the drawn
+// top module take their values from the simulation (the FST scope of an
+// instance of that entity, names matched without case; "a.b" goes into
+// sub-scopes); the other nets are computed from the cells (Yosys's word-level
+// cells, gates, LUTs and standard cells), as far as their inputs are known.
+const LOGIC = (c) => (c === '1' || c === 'H' || c === 'h' ? '1' : c === '0' || c === 'L' || c === 'l' ? '0'
+  : c === 'Z' || c === 'z' ? 'z' : 'x');
+function simScopeOf(entity) {
+  const want = entity.replace(/^\\/, '').toLowerCase();
+  let found = null;
+  (function walk(scopes) {
+    for (const s of scopes) {
+      if (!found && (s.component || '').toLowerCase() === want) found = s;
+      walk(s.scopes);
+    }
+  })(state.fst.scopes);
+  return found;
+}
+function simVar(scope, name) {
+  const parts = name.toLowerCase().split('.');
+  let sc = scope;
+  for (const p of parts.slice(0, -1)) {
+    sc = sc.scopes.find((s) => s.name.toLowerCase() === p);
+    if (!sc) return null;
+  }
+  const last = parts[parts.length - 1];
+  return sc.vars.find((v) => v.name.replace(/\[.*$/, '').toLowerCase() === last) || null;
+}
+function namedBits(module, scope, t) {
+  const val = new Map();
+  for (const [name, n] of Object.entries(module.netnames || {})) {
+    if (n.hide_name) continue;
+    const v = simVar(scope, name);
+    if (!v || [3, 4, 13, 29].includes(v.type)) continue;
+    const raw = waveView.valueAt(v.handle, t);
+    if (raw === undefined) continue;
+    // An enumeration is its index in GHDL's binary encoding; a state
+    // register that synthesis re-encoded (e.g. one-hot) has another width.
+    if (v.enumTable && n.bits.length !== Math.max(1, Math.ceil(Math.log2(v.enumTable.map.size)))) continue;
+    // The rightmost character is bit 0 (also for enumerations: the index).
+    n.bits.forEach((b, i) => {
+      const c = raw[raw.length - 1 - i];
+      if (typeof b === 'number' && c !== undefined) val.set(b, LOGIC(c));
+    });
+  }
+  return val;
+}
+
+const P = (c, k) => {
+  const v = c.parameters?.[k];
+  return typeof v === 'string' && /^[01]+$/.test(v) ? parseInt(v, 2) : Number(v) || 0;
+};
+function toBig(vs, signed) {
+  if (vs.some((v) => v !== '0' && v !== '1')) return null;
+  let n = 0n;
+  for (let i = vs.length - 1; i >= 0; i--) n = (n << 1n) | (vs[i] === '1' ? 1n : 0n);
+  if (signed && vs.length && vs[vs.length - 1] === '1') n -= 1n << BigInt(vs.length);
+  return n;
+}
+const fromBig = (n, w) => Array.from({ length: w }, (_, i) => (((n >> BigInt(i)) & 1n) ? '1' : '0'));
+const extend = (vs, w, signed) => Array.from({ length: w }, (_, i) => (i < vs.length ? vs[i] : signed && vs.length ? vs[vs.length - 1] : '0'));
+const AND3 = (a, b) => (a === '0' || b === '0' ? '0' : a === '1' && b === '1' ? '1' : 'x');
+const OR3 = (a, b) => (a === '1' || b === '1' ? '1' : a === '0' && b === '0' ? '0' : 'x');
+const XOR3 = (a, b) => (a === 'x' || a === 'z' || b === 'x' || b === 'z' ? 'x' : a === b ? '0' : '1');
+const NOT3 = (a) => (a === '0' ? '1' : a === '1' ? '0' : 'x');
+// Output bits of a word-level cell, or null when it cannot be computed.
+function evalWordCell(c, get) {
+  const port = (p) => {
+    const vs = (c.connections[p] || []).map(get);
+    return vs.some((v) => v === undefined) ? undefined : vs;
+  };
+  const y = c.connections.Y;
+  if (!y) return null;
+  const yw = y.length;
+  const sa = !!P(c, 'A_SIGNED');
+  const sb = !!P(c, 'B_SIGNED');
+  const A = port('A');
+  if (A === undefined) return null;
+  const T = c.type;
+  const reduce = (vs, f, init) => vs.reduce(f, init);
+  const bool = (vs) => reduce(vs, OR3, '0');
+  const one = (v) => extend([v], yw, false);
+  if (T === '$not') return extend(A, yw, sa).map(NOT3);
+  if (T === '$pos') return extend(A, yw, sa);
+  if (T === '$reduce_and') return one(reduce(A, AND3, '1'));
+  if (T === '$reduce_or' || T === '$reduce_bool') return one(bool(A));
+  if (T === '$reduce_xor') return one(reduce(A, XOR3, '0'));
+  if (T === '$reduce_xnor') return one(NOT3(reduce(A, XOR3, '0')));
+  if (T === '$logic_not') return one(NOT3(bool(A)));
+  if (T === '$neg') {
+    const a = toBig(A, sa);
+    return a === null ? Array(yw).fill('x') : fromBig(-a, yw);
+  }
+  if (T === '$mux') {
+    const B = port('B');
+    const S = port('S');
+    if (B === undefined || S === undefined) return null;
+    if (S[0] === '1') return B;
+    if (S[0] === '0') return A;
+    return A.map((v, i) => (v === B[i] ? v : 'x'));
+  }
+  if (T === '$pmux') {
+    const B = port('B');
+    const S = port('S');
+    if (B === undefined || S === undefined) return null;
+    if (S.some((v) => v !== '0' && v !== '1')) return Array(yw).fill('x');
+    const on = S.map((v, i) => (v === '1' ? i : -1)).filter((i) => i >= 0);
+    if (!on.length) return A;
+    if (on.length > 1) return Array(yw).fill('x');
+    return B.slice(on[0] * yw, (on[0] + 1) * yw);
+  }
+  const B = port('B');
+  if (B === undefined) return null;
+  if (['$and', '$or', '$xor', '$xnor'].includes(T)) {
+    const a = extend(A, yw, sa);
+    const b = extend(B, yw, sb);
+    const f = { $and: AND3, $or: OR3, $xor: XOR3, $xnor: (p, q) => NOT3(XOR3(p, q)) }[T];
+    return a.map((v, i) => f(v, b[i]));
+  }
+  if (T === '$logic_and') return one(AND3(bool(A), bool(B)));
+  if (T === '$logic_or') return one(OR3(bool(A), bool(B)));
+  const signed = sa && sb;
+  const a = toBig(A, signed);
+  const b = toBig(B, T.startsWith('$sh') || T.startsWith('$ssh') ? false : signed);
+  if (a === null || b === null) return Array(yw).fill('x');
+  const cmp = { $eq: a === b, $ne: a !== b, $eqx: a === b, $nex: a !== b, $lt: a < b, $le: a <= b, $gt: a > b, $ge: a >= b };
+  if (T in cmp) return one(cmp[T] ? '1' : '0');
+  const ops = {
+    $add: () => a + b, $sub: () => a - b, $mul: () => a * b,
+    $div: () => (b ? a / b : null), $mod: () => (b ? a % b : null),
+    $shl: () => a << b, $sshl: () => a << b,
+    $shr: () => toBig(A, false) >> b, $sshr: () => toBig(A, sa) >> b,
+  };
+  if (!(T in ops)) return null;
+  const r = ops[T]();
+  return r === null ? Array(yw).fill('x') : fromBig(r, yw);
+}
+// Carry primitives of the FPGA flows (as in Yosys's cells_sim.v).
+const CARRY_CELLS = {
+  SB_CARRY: (g) => ({ CO: [OR3(AND3(g('I0'), g('I1')), AND3(OR3(g('I0'), g('I1')), g('CI')))] }),
+  CC_ADDF: (g) => ({
+    S: [XOR3(XOR3(g('A'), g('B')), g('CI'))],
+    CO: [OR3(OR3(AND3(g('A'), g('B')), AND3(g('A'), g('CI'))), AND3(g('B'), g('CI')))],
+  }),
+  CARRY4: (g, port) => {
+    const S = port('S');
+    const DI = port('DI');
+    let c = OR3(g('CI'), g('CYINIT'));
+    const O = [];
+    const CO = [];
+    for (let i = 0; i < 4; i++) {
+      O.push(XOR3(S[i], c));
+      c = S[i] === '1' ? c : S[i] === '0' ? DI[i] : (c === DI[i] ? c : 'x');
+      CO.push(c);
+    }
+    return { O, CO };
+  },
+};
+function evalCarryCell(c, get) {
+  const f = CARRY_CELLS[c.type];
+  if (!f) return null;
+  const port = (p) => (c.connections[p] || []).map(get);
+  const ins = Object.entries(c.connections).filter(([p]) => c.port_directions?.[p] === 'input' || ['I0', 'I1', 'CI', 'A', 'B', 'CYINIT', 'S', 'DI'].includes(p));
+  if (ins.some(([, bits]) => bits.some((b) => get(b) === undefined))) return null;
+  const g = (p) => { const b = c.connections[p]?.[0]; return b === undefined ? '0' : get(b); };
+  return f(g, port);
+}
+// Values of all bits that can be known: named ones, then computed ones.
+function schematicBits(module, named) {
+  const val = new Map([...(state.drawn.constBits || []), ...named]);
+  const get = (b) => (typeof b === 'string' ? (b === '0' || b === '1' ? b : 'x') : val.get(b));
+  const fns = state.drawn.fns;
+  const cells = Object.values(module.cells || {});
+  for (let pass = 0; pass < 64; pass++) {
+    let changed = false;
+    const set = (b, v) => {
+      if (typeof b === 'number' && !val.has(b) && v !== undefined) { val.set(b, v); changed = true; }
+    };
+    for (const c of cells) {
+      if (!fns.has(c)) fns.set(c, decodeLut(c, signalNames(module)));
+      const f = fns.get(c);
+      if (f) {
+        for (const g of [f, ...(f.more || [])]) {
+          if (val.has(g.output.bit)) continue;
+          const ins = g.vars.map((x) => get(x.bit));
+          if (ins.some((v) => v === undefined)) continue;
+          if (ins.some((v) => v !== '0' && v !== '1')) { set(g.output.bit, 'x'); continue; }
+          const v = g.table[ins.reduce((acc, x, j) => acc | ((x === '1' ? 1 : 0) << j), 0)];
+          set(g.output.bit, v === 1 ? '1' : v === 0 ? '0' : 'x');
+        }
+        continue;
+      }
+      if (CARRY_CELLS[c.type]) {
+        const out = evalCarryCell(c, get);
+        if (out) for (const [p, vs] of Object.entries(out)) (c.connections[p] || []).forEach((b, i) => set(b, vs[i]));
+        continue;
+      }
+      if (!c.type.startsWith('$') || !c.connections.Y || c.connections.Y.every((b) => val.has(b))) continue;
+      const out = evalWordCell(c, get);
+      if (out) c.connections.Y.forEach((b, i) => set(b, out[i]));
+    }
+    if (!changed) break;
+  }
+  return val;
+}
+
+const WIRE = {
+  1: { stroke: '#009E73', width: 2.6 }, 0: { stroke: '#0072B2', width: 1.6 },
+  x: { stroke: '#D55E00', width: 2, dash: '4 2' }, z: { stroke: '#CC79A7', width: 2, dash: '2 2' },
+};
+function clearAnnotations(svg) {
+  for (const el of svg.querySelectorAll('[data-wv]')) {
+    el.style.stroke = '';
+    el.style.strokeWidth = '';
+    el.style.strokeDasharray = '';
+    if (el.tagName === 'circle') el.style.fill = '';
+    el.removeAttribute('data-wv');
+  }
+  svg.querySelector('g.wv-labels')?.remove();
+}
+function annotateSchematic() {
+  const svg = view.svg;
+  if (!svg) return;
+  clearAnnotations(svg);
+  state.annotated = null;
+  if (!state.fst || !state.drawn || !waveView?.loaded || !$('wv-values').checked) { $('wv-info').textContent = ''; return; }
+  const d = state.drawn;
+  const module = d.netlist.modules[d.top];
+  const scope = simScopeOf(d.top);
+  const t = waveView.cursor;
+  if (!scope) {
+    $('wv-info').textContent = `no instance of ${d.top} in the simulation`;
+    return;
+  }
+  const vals = schematicBits(module, namedBits(module, scope, t));
+  const ns = 'http://www.w3.org/2000/svg';
+  const labels = document.createElementNS(ns, 'g');
+  labels.setAttribute('class', 'wv-labels');
+  const byClass = new Map();
+  for (const el of svg.querySelectorAll('line[class^="net_"], circle[class^="net_"]')) {
+    const cls = el.getAttribute('class');
+    if (!byClass.has(cls)) byClass.set(cls, []);
+    byClass.get(cls).push(el);
+  }
+  let shown = 0;
+  for (const [cls, els] of byClass) {
+    const bits = cls.slice(4).split(',').map(Number);
+    const vs = bits.map((b) => vals.get(b));
+    if (vs.some((v) => v === undefined)) continue;
+    shown++;
+    const bus = bits.length > 1;
+    const bad = vs.some((v) => v === 'x');
+    const style = bus ? (bad ? WIRE.x : { stroke: '#222', width: 2.4 }) : WIRE[vs[0]] || WIRE.x;
+    for (const el of els) {
+      el.setAttribute('data-wv', '');
+      el.style.stroke = style.stroke;
+      el.style.strokeWidth = style.width;
+      if (style.dash) el.style.strokeDasharray = style.dash;
+      if (el.tagName === 'circle') el.style.fill = style.stroke;
+    }
+    if (bus) {
+      // Label on the longest horizontal segment of the bus.
+      let best = null;
+      for (const el of els) {
+        if (el.tagName !== 'line' || el.getAttribute('y1') !== el.getAttribute('y2')) continue;
+        const len = Math.abs(el.getAttribute('x2') - el.getAttribute('x1'));
+        if (!best || len > best.len) best = { el, len };
+      }
+      if (best) {
+        const x = Math.min(+best.el.getAttribute('x1'), +best.el.getAttribute('x2'));
+        const txt = document.createElementNS(ns, 'text');
+        txt.setAttribute('class', 'wv-label');
+        txt.setAttribute('x', x + 3);
+        txt.setAttribute('y', +best.el.getAttribute('y1') - 3);
+        const raw = vs.slice().reverse().join('');
+        txt.textContent = waveView.format({ kind: 'vec', var: {} }, raw.replace(/z/g, 'Z').replace(/x/g, 'X'));
+        if (bad) txt.setAttribute('fill', '#D55E00');
+        labels.append(txt);
+      }
+    }
+  }
+  svg.append(labels);
+  state.annotated = { time: t, nets: shown, of: byClass.size };
+  $('wv-info').textContent = `${shown} of ${byClass.size} nets at ${WaveView.timeText(t, state.fst.timescale)}`
+    + ` (instance ${scope.name} of ${scope.component})`;
+}
+
+// For tests: compute the output ports from all other named values at time t
+// and compare them with the simulation.
+state.checkValues = (t) => {
+  const d = state.drawn;
+  const module = d.netlist.modules[d.top];
+  const scope = simScopeOf(d.top);
+  if (!scope) return null;
+  const named = namedBits(module, scope, t);
+  // Output bits driven by cells the page evaluates (not by registers).
+  const comb = new Set();
+  for (const c of Object.values(module.cells || {})) {
+    const f = d.fns.get(c) ?? decodeLut(c, signalNames(module));
+    if (f) for (const g of [f, ...(f.more || [])]) comb.add(g.output.bit);
+    else if (CARRY_CELLS[c.type]) ['O', 'CO', 'S'].forEach((p) => (c.port_directions?.[p] === 'output' ? c.connections[p] : []).forEach((b) => comb.add(b)));
+    else if (c.type.startsWith('$') && c.connections.Y && evalWordCell(c, () => '0')) c.connections.Y.forEach((b) => comb.add(b));
+  }
+  const outBits = Object.values(module.ports).filter((p) => p.direction === 'output').flatMap((p) => p.bits)
+    .filter((b) => comb.has(b));
+  const given = new Map([...named].filter(([b]) => !outBits.includes(b)));
+  const vals = schematicBits(module, given);
+  let checked = 0;
+  let wrong = 0;
+  let unknown = 0;
+  for (const b of outBits) {
+    if (!named.has(b) || named.get(b) === 'x') continue;
+    if (!vals.has(b)) { unknown++; continue; }
+    checked++;
+    if (vals.get(b) !== named.get(b)) wrong++;
+  }
+  return { checked, wrong, unknown };
+};
+
 // The editors (CodeMirror, bundled by build.sh as the global VhdlEditor):
 // the design (schematic and simulation) and the testbench (simulation).
 let editor = null;
@@ -1115,6 +1507,8 @@ state.examples = EXAMPLES;
 async function init() {
   try {
     await loadScript('editor-b64');
+    await Promise.all([loadScript('fst-b64'), loadScript('wave-b64')]);
+    initWaveView();
     editor = VhdlEditor.create($('vhdl'), EXAMPLES[0].text, () => { if (state.ready) show(); });
     tbEditor = VhdlEditor.create($('tb'), EXAMPLES[0].tb || '', () => { if (state.ready) simulate(); });
   } catch (e) {

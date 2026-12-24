@@ -49,8 +49,22 @@
              border-bottom: 1px solid #eee; flex-wrap: wrap; }
   .toolbar a { margin-left: 0.4rem; }
   #schematic-tools, #wave-tools { display: flex; gap: 0.4rem; align-items: center; flex-wrap: wrap; }
-  #schematic-tools[hidden], #wave-tools[hidden], #view[hidden], #wave[hidden] { display: none; }
-  #view { flex: 1; overflow: hidden; cursor: grab; background: #fff; position: relative; }
+  #schematic-tools[hidden], #wave-tools[hidden], #viewbox[hidden], #wave[hidden], #wavepanel[hidden] { display: none; }
+  #viewbox { flex: 1; position: relative; min-height: 4rem; }
+  #view { position: absolute; inset: 0; overflow: hidden; cursor: grab; background: #fff; }
+  #wavepanel { height: 38%; min-height: 6rem; display: flex; flex-direction: column; border-top: 1px solid #bbb; }
+  #wave-split { height: 5px; margin-top: -3px; cursor: ns-resize; }
+  .wtools { display: flex; flex-wrap: wrap; gap: 0.3rem 0.5rem; align-items: center; padding: 0.15rem 0.6rem 0.3rem;
+            font-size: 0.85rem; }
+  .wtools button { padding: 0.05rem 0.5rem; }
+  .legend b { padding: 0 0.3rem; border-bottom: 3px solid; font-family: ui-monospace, monospace; }
+  .legend .l1 { border-color: #009E73; } .legend .l0 { border-color: #0072B2; }
+  .legend .lx { border-color: #D55E00; } .legend .lz { border-color: #CC79A7; }
+  #waveview { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+  .wv-axis, .wv-rows { display: block; }
+  .wv-rows:focus { outline: none; }
+  .wv-scroll { flex: 1; overflow-y: auto; overflow-x: hidden; }
+  #view svg text.wv-label { font: 9px ui-monospace, monospace; paint-order: stroke; stroke: #fff; stroke-width: 3px; }
   #view.dragging { cursor: grabbing; }
   #view svg { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
   #hint { position: absolute; inset: 0; display: grid; place-items: center; color: #888; }
@@ -174,7 +188,7 @@
 </div>
 <div class="right">
   <div class="toolbar">
-    <span class="rtabs"><button id="pane-schematic" class="on">Schematic</button><button id="pane-wave">Waveform</button></span>
+    <span class="rtabs"><button id="pane-schematic" class="on">Schematic</button><button id="pane-wave" title="the waveforms in Surfer (loaded on first use)">Surfer</button></span>
     <span id="schematic-tools">
     <button id="zoom-in" title="zoom in">+</button>
     <button id="zoom-out" title="zoom out">−</button>
@@ -194,10 +208,30 @@
   </div>
   <div id="wave" hidden><div id="wave-hint">Write a testbench in the testbench tab and press “Simulate”;
     the waveforms appear here (in <a href="https://surfer-project.org/" target="_blank" rel="noopener">Surfer</a>).</div></div>
+  <div id="viewbox">
   <div id="view"><div id="hint">Edit the VHDL and press “Show schematic”.</div></div>
   <div id="details" hidden>
     <div class="dhead"><b id="d-title"></b><button id="d-close" title="close (Esc)">×</button></div>
     <div id="d-body"></div>
+  </div>
+  </div>
+  <div id="wavepanel" hidden>
+    <div id="wave-split" title="drag to resize"></div>
+    <div class="wtools">
+      <button id="wv-prev" title="previous change (←; of the selected signal, else of all)">◀</button>
+      <button id="wv-next" title="next change (→)">▶</button>
+      <button id="wv-zoom-in" title="zoom in (Ctrl+wheel)">+</button>
+      <button id="wv-zoom-out" title="zoom out">−</button>
+      <button id="wv-fit">fit</button>
+      <label>radix <select id="wv-radix">
+        <option value="auto" selected>auto</option><option value="bin">binary</option>
+        <option value="hex">hex</option><option value="unsigned">unsigned</option><option value="signed">signed</option>
+      </select></label>
+      <label title="wire colours and bus values in the schematic at the cursor time"><input type="checkbox" id="wv-values" checked> values in the schematic</label>
+      <span class="legend"><b class="l1">1</b> <b class="l0">0</b> <b class="lx">X</b> <b class="lz">Z</b></span>
+      <small id="wv-info"></small>
+    </div>
+    <div id="waveview"></div>
   </div>
 </div>
 <!--EMBEDDED-->

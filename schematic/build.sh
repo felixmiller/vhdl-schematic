@@ -34,6 +34,11 @@ gz "$T/worker.js" "$T/worker.js.gz"
 # The simulation worker (the page puts the emscripten glue in front).
 "$S/tools/node_modules/.bin/esbuild" "$S/sim-worker.js" --minify --log-level=warning --outfile="$T/sim-worker.js"
 gz "$T/sim-worker.js" "$T/sim-worker.js.gz"
+# FST reader and waveform panel.
+for f in fst wave; do
+  "$S/tools/node_modules/.bin/esbuild" "$S/$f.js" --minify --log-level=warning --outfile="$T/$f.js"
+  gz "$T/$f.js" "$T/$f.js.gz"
+done
 
 # Editor: editor.js with CodeMirror 6 (VHDL mode, line numbers, lint marks).
 NODE_PATH="$S/tools/node_modules" "$S/tools/node_modules/.bin/esbuild" "$S/editor.js" --bundle --format=iife \
@@ -85,7 +90,7 @@ cp "$root"/scripts/wasi-libghdl-build.sh "$root"/scripts/yosys-wasi-build.sh \
    "$root"/docker/wasi.Dockerfile "$root"/docker/wasm.Dockerfile \
    "$root"/docker/alire-setup.sh "$A/build/"
 cp "$S"/page.html "$S"/page.js "$S"/worker.js "$S"/editor.js "$S"/build.sh "$S"/assemble.py \
-   "$S"/make-skins.py "$S"/sim-worker.js "$S"/surfer.html "$A/schematic/"
+   "$S"/make-skins.py "$S"/sim-worker.js "$S"/surfer.html "$S"/fst.js "$S"/wave.js "$A/schematic/"
 cp "$root"/scripts/wasm-build.sh "$root"/scripts/surfer-web-build.sh "$root"/docker/surfer.Dockerfile "$A/build/"
 cp -r "$S/examples" "$S/liberty" "$A/schematic/"
 cp "$root/ghdl/COPYING.md" "$A/LICENSES/GHDL-GPL-2.0.md"
