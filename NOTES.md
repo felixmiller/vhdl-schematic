@@ -1045,3 +1045,40 @@ GHDL sources).
 
 - Results: 27 of 27 from disk, 118 of 118 over HTTP, Chrome 156 and
   Firefox 146.
+
+## Icarus Verilog as WebAssembly (2026-12-24)
+
+- Built with the recipe of [noslacklabs/engine-recipe](https://github.com/noslacklabs/engine-recipe)
+  (commit e68aceb5): Icarus Verilog upstream master 1d2aa1b6 (2026-08-10)
+  plus its port patch (SHA-256 7ec42204..., adapted from the GPL fork
+  AlexMercer12138/iverilog), emscripten 6.0.6 (ce75e068). The patch adds
+  `--enable-wasm` and a `wasm-runtime` target; the vvp code generator is
+  linked into ivl and system.vpi, v2005_math.vpi and v2009.vpi into vvp
+  (and ivl), instead of loading them with dlopen. The recipe switches
+  the emscripten environment to web, worker and node. Read before use:
+  build changes only.
+- `docker/iverilog.Dockerfile` (image iverilog-wasm:6.0.6: Ubuntu 24.04,
+  autoconf 2.71, bison 3.8.2, flex 2.6.4, gperf 3.1, emsdk 6.0.6) and
+  `scripts/iverilog-wasm-build.sh` (clones the recipe at the pinned commit
+  into ext/engine-recipe, builds into build/iverilog-wasm):
+  `MEM=3000m CPUS=4 scripts/docker-run.sh iverilog-wasm:6.0.6 bash scripts/iverilog-wasm-build.sh`,
+  8.5 minutes. All six files (ivlpp, ivl, vvp as .wasm + ES module .mjs)
+  are byte-identical to the hashes the recipe publishes.
+- Sizes: ivlpp.wasm 0.10 MB, ivl.wasm 1.86 MB, vvp.wasm 1.19 MB; gzip -9
+  0.04 / 0.63 / 0.40 MB, plus 0.05 MB for the three .mjs loaders: about
+  1.1 MB to load on first use (the GHDL simulator is 1.5 MB).
+- Running without the iverilog driver: ivlpp `-L` with the sources writes
+  the preprocessed text to stdout; ivl `-C ivl.conf -- src.v` with the
+  config the driver would write (basedir, module: system.vpi,
+  v2005_math.vpi and for SystemVerilog generations v2009.vpi, the
+  generation flags with the driver's defaults, warnings, out:, iwidth,
+  widthcap, and vvp.conf's functor:cprop, functor:nodangle,
+  flag:DLL=vvp.tgt); vvp on the result. Not built in: va_math, vhdl_sys,
+  vhdl_textio (so no module: lines for them), and the FST/LXT writers:
+  `$dumpfile` writes VCD only.
+- Check on Node 24 (scratch harness): a counter with testbench
+  ($display, $realtime, $clog2, $error, $finish) gives the same console
+  output and the same VCD (apart from the date) as native Icarus 14.0
+  devel from OSS CAD Suite 2026-11-07; syntax errors and $error reports are
+  identical too. 0.45 s for the three programs including instantiation.
+- Not yet in the page.
