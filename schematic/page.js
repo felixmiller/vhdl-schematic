@@ -674,6 +674,9 @@ function select(el) {
 }
 function clickAt(target) {
   const el = target instanceof Element ? target.closest('g[id^="cell_"]') : null;
+  // Interactive mode: a click on an input port changes it.
+  if (isim.on && el?.classList.contains('isim-in')) { isimClickPort(el); return; }
+  closeInputPopup();
   select(el && $('view').contains(el) ? el : null);
 }
 $('d-close').onclick = () => select(null);
@@ -785,7 +788,13 @@ async function draw(json, keepView) {
   const drawMs = performance.now() - t1;
   $('view').innerHTML = svgText;
   view.svg = $('view').querySelector('svg');
-  state.drawn = { netlist, top: topName, fns: new Map(), constBits };
+  state.drawn = { netlist, top: topName, fns: new Map(), constBits, json };
+  // Interactive mode goes on with the new netlist (the same netlist after a
+  // colour switch keeps the registers too).
+  if (isim.on) {
+    closeInputPopup();
+    isimStart(null, isim.key === json);
+  }
   annotateSchematic();
   // Keep the selection across a redraw (colour switch), else close it.
   const again = keepView && sel.id ? [...$('view').querySelectorAll('g[id^="cell_"]')].find((g) => g.id === sel.id) : null;
@@ -1127,7 +1136,10 @@ $('sources').onclick = async (ev) => {
 // the schematic; its cursor time sets the values shown in the schematic.
 let waveView = null;
 function initWaveView() {
-  waveView = WaveView.create($('waveview'), { onCursor: () => annotateSchematic() });
+  // A new cursor time shows the waveform's values again (interactive mode ends).
+  waveView = WaveView.create($('waveview'), {
+    onCursor: () => { if (isim.on) setInteractive(false); else annotateSchematic(); },
+  });
   $('wv-prev').onclick = () => waveView.step(-1);
   $('wv-next').onclick = () => waveView.step(1);
   $('wv-zoom-in').onclick = () => waveView.zoom(1.5);
@@ -1288,8 +1300,43 @@ function evalWordCell(c, get) {
   const r = ops[T]();
   return r === null ? Array(yw).fill('x') : fromBig(r, yw);
 }
-// Carry primitives of the FPGA flows (as in Yosys's cells_sim.v).
-const CARRY_CELLS = {
+// Small primitives of the FPGA flows (as in Yosys's cells_sim.v): carry
+// logic, muxes, buffers and constant drivers. g(pin): a 1-bit input.
+const MUX = (s, a, b) => (s === '1' ? b : s === '0' ? a : a === b ? a : 'x');
+// Gowin ALU per ALU_MODE: [S, C] from I0, I1, I3; SUM = S ^ CIN, COUT = S ? CIN : C.
+const GOWIN_ALU = {
+  0: (a, b) => [XOR3(a, b), a],
+  1: (a, b) => [XOR3(a, NOT3(b)), a],
+  2: (a, b, c) => [MUX(c, XOR3(a, NOT3(b)), XOR3(a, b)), a],
+  3: (a, b) => [XOR3(a, NOT3(b)), '1'],
+  4: (a, b) => [XOR3(a, NOT3(b)), a],
+  5: (a, b) => [XOR3(NOT3(a), b), b],
+  6: (a) => [a, '0'],
+  7: (a) => [NOT3(a), '1'],
+  8: (a, b, c) => [MUX(c, NOT3(a), a), a],
+  9: (a, b, c) => [XOR3(AND3(a, b), c), AND3(a, b)],
+};
+const PRIM_CELLS = {
+  ALU: (g, port, c) => {
+    const f = GOWIN_ALU[P(c, 'ALU_MODE')];
+    if (!f) return null;
+    const [s, cy] = f(g('I0'), g('I1'), g('I3'));
+    return { SUM: [XOR3(s, g('CIN'))], COUT: [MUX(s, cy, g('CIN'))] };
+  },
+  PFUMX: (g) => ({ Z: [MUX(g('C0'), g('BLUT'), g('ALUT'))] }),
+  L6MUX21: (g) => ({ Z: [MUX(g('SD'), g('D0'), g('D1'))] }),
+  MUX2: (g) => ({ O: [MUX(g('S0'), g('I0'), g('I1'))] }),
+  MUXF7: (g) => ({ O: [MUX(g('S'), g('I0'), g('I1'))] }),
+  CC_MX2: (g) => ({ Y: [MUX(g('S0'), g('D0'), g('D1'))] }),
+  CC_MX4: (g) => ({ Y: [MUX(g('S1'), MUX(g('S0'), g('D0'), g('D1')), MUX(g('S0'), g('D2'), g('D3')))] }),
+  BUFG: (g) => ({ O: [g('I')] }),
+  CC_BUFG: (g) => ({ O: [g('I')] }),
+  SB_GB: (g) => ({ GLOBAL_BUFFER_OUTPUT: [g('USER_SIGNAL_TO_GLOBAL_BUFFER')] }),
+  INV: (g) => ({ O: [NOT3(g('I'))] }),
+  GND: () => ({ G: ['0'] }),
+  VCC: () => ({ V: ['1'], P: ['1'] }),
+  VLO: () => ({ Z: ['0'] }),
+  VHI: () => ({ Z: ['1'] }),
   SB_CARRY: (g) => ({ CO: [OR3(AND3(g('I0'), g('I1')), AND3(OR3(g('I0'), g('I1')), g('CI')))] }),
   CC_ADDF: (g) => ({
     S: [XOR3(XOR3(g('A'), g('B')), g('CI'))],
@@ -1309,22 +1356,82 @@ const CARRY_CELLS = {
     return { O, CO };
   },
 };
-function evalCarryCell(c, get) {
-  const f = CARRY_CELLS[c.type];
+PRIM_CELLS.MUX2_LUT5 = PRIM_CELLS.MUX2;
+PRIM_CELLS.MUX2_LUT6 = PRIM_CELLS.MUX2;
+PRIM_CELLS.MUX2_LUT7 = PRIM_CELLS.MUX2;
+PRIM_CELLS.MUX2_LUT8 = PRIM_CELLS.MUX2;
+PRIM_CELLS.MUXF8 = PRIM_CELLS.MUXF7;
+const PRIM_INPUTS = ['I', 'I0', 'I1', 'I3', 'CI', 'CIN', 'A', 'B', 'CYINIT', 'S', 'S0', 'S1', 'SD', 'C0', 'DI',
+  'D0', 'D1', 'D2', 'D3', 'ALUT', 'BLUT', 'USER_SIGNAL_TO_GLOBAL_BUFFER'];
+function primInputs(c) {
+  return Object.keys(c.connections).filter((p) => (c.port_directions ? c.port_directions[p] === 'input' : PRIM_INPUTS.includes(p)));
+}
+function evalPrimCell(c, get) {
+  const f = PRIM_CELLS[c.type];
   if (!f) return null;
   const port = (p) => (c.connections[p] || []).map(get);
-  const ins = Object.entries(c.connections).filter(([p]) => c.port_directions?.[p] === 'input' || ['I0', 'I1', 'CI', 'A', 'B', 'CYINIT', 'S', 'DI'].includes(p));
-  if (ins.some(([, bits]) => bits.some((b) => get(b) === undefined))) return null;
+  if (primInputs(c).some((p) => c.connections[p].some((b) => get(b) === undefined))) return null;
   const g = (p) => { const b = c.connections[p]?.[0]; return b === undefined ? '0' : get(b); };
-  return f(g, port);
+  return f(g, port, c);
 }
+
+// The cells of the drawn top module, with the instances of its submodules
+// inlined (the RTL and generic netlists keep the hierarchy): one list over
+// the top module's bit numbers, the instances' own nets numbered after them.
+// Library cells (blackbox or whitebox modules) stay cells.
+const attrOn = (v) => v !== undefined && v !== null && (typeof v === 'number' ? v !== 0 : /1/.test(String(v)));
+function flatCells(netlist, top) {
+  let next = 1;
+  for (const m of Object.values(netlist.modules)) {
+    for (const n of Object.values(m.netnames || {})) for (const b of n.bits) if (typeof b === 'number' && b >= next) next = b + 1;
+  }
+  const out = [];
+  const inline = (mod, map, path, depth) => {
+    for (const [name, c] of Object.entries(mod.cells || {})) {
+      const sub = netlist.modules[c.type];
+      const conns = Object.fromEntries(Object.entries(c.connections || {}).map(([p, bits]) => [p, bits.map(map)]));
+      if (sub && depth < 32 && !attrOn(sub.attributes?.blackbox) && !attrOn(sub.attributes?.whitebox)
+          && !attrOn(sub.attributes?.lib_whitebox)) {
+        const m = new Map();
+        const alias = [];
+        for (const [p, port] of Object.entries(sub.ports || {})) {
+          port.bits.forEach((b, i) => {
+            const pb = conns[p]?.[i];
+            if (typeof b !== 'number' || pb === undefined) return;
+            if (!m.has(b)) m.set(b, pb);
+            else if (m.get(b) !== pb) alias.push([m.get(b), pb]);
+          });
+        }
+        // A submodule bit on two ports (y <= a): a buffer between the two nets.
+        for (const [a, y] of alias) {
+          if (typeof y === 'number') out.push({ path: `${path}${name}.$alias${y}`, cell: { type: '$pos', parameters: {}, connections: { A: [a], Y: [y] } } });
+        }
+        inline(sub, (b) => {
+          if (typeof b !== 'number') return b;
+          if (!m.has(b)) m.set(b, next++);
+          return m.get(b);
+        }, `${path}${name}.`, depth + 1);
+      } else {
+        out.push({ path: path + name, cell: depth ? { ...c, connections: conns } : c });
+      }
+    }
+  };
+  inline(netlist.modules[top], (b) => b, '', 0);
+  return out;
+}
+function drawnCells() {
+  const d = state.drawn;
+  if (!d.flat) d.flat = flatCells(d.netlist, d.top);
+  return d.flat;
+}
+
 // Values of all bits that can be known: named ones, then computed ones.
 function schematicBits(module, named) {
   const val = new Map([...(state.drawn.constBits || []), ...named]);
   const get = (b) => (typeof b === 'string' ? (b === '0' || b === '1' ? b : 'x') : val.get(b));
   const fns = state.drawn.fns;
-  const cells = Object.values(module.cells || {});
-  for (let pass = 0; pass < 64; pass++) {
+  const cells = drawnCells().map((x) => x.cell);
+  for (let pass = 0; pass < cells.length + 2; pass++) {
     let changed = false;
     const set = (b, v) => {
       if (typeof b === 'number' && !val.has(b) && v !== undefined) { val.set(b, v); changed = true; }
@@ -1337,14 +1444,24 @@ function schematicBits(module, named) {
           if (val.has(g.output.bit)) continue;
           const ins = g.vars.map((x) => get(x.bit));
           if (ins.some((v) => v === undefined)) continue;
-          if (ins.some((v) => v !== '0' && v !== '1')) { set(g.output.bit, 'x'); continue; }
-          const v = g.table[ins.reduce((acc, x, j) => acc | ((x === '1' ? 1 : 0) << j), 0)];
-          set(g.output.bit, v === 1 ? '1' : v === 0 ? '0' : 'x');
+          // Unknown inputs: the output is known if the table gives the same
+          // value for all their values (a 0 into an AND gate decides it).
+          const base = ins.reduce((acc, x, j) => acc | ((x === '1' ? 1 : 0) << j), 0);
+          const unk = ins.map((x, j) => (x === '0' || x === '1' ? -1 : j)).filter((j) => j >= 0);
+          let v = null;
+          if (unk.length > 8) v = 'x';
+          for (let m = 0; v !== 'x' && m < 2 ** unk.length; m++) {
+            let idx = base;
+            unk.forEach((j, k) => { if ((m >> k) & 1) idx |= 1 << j; });
+            const o = g.table[idx] === 1 ? '1' : g.table[idx] === 0 ? '0' : 'x';
+            v = v === null || v === o ? o : 'x';
+          }
+          set(g.output.bit, v ?? 'x');
         }
         continue;
       }
-      if (CARRY_CELLS[c.type]) {
-        const out = evalCarryCell(c, get);
+      if (PRIM_CELLS[c.type]) {
+        const out = evalPrimCell(c, get);
         if (out) for (const [p, vs] of Object.entries(out)) (c.connections[p] || []).forEach((b, i) => set(b, vs[i]));
         continue;
       }
@@ -1355,6 +1472,381 @@ function schematicBits(module, named) {
     if (!changed) break;
   }
   return val;
+}
+
+// ---- Registers --------------------------------------------------------------
+// Flip-flops and latches of all targets as one model: a state (array of
+// '0'/'1'/'x'), clock(get, st) = level of the active clock edge ('1' after
+// a rising edge of the effective clock), edge(get, st) = the state after an
+// active edge, level(get, st) = the state under the level-sensitive inputs
+// (asynchronous set/reset, latch enable), out(st) = [bit, value] of the
+// outputs. As in Yosys's simlib.v and the vendor cells_sim.v models.
+const V = (v) => (v === '0' || v === '1' ? v : 'x');
+const pick = (s, a, b) => (s === '1' ? b : s === '0' ? a : a === b ? a : 'x');
+// A parameter value (Yosys writes bits MSB first) as w bits, bit 0 first.
+function paramBits(v, w) {
+  const s = typeof v === 'number' ? v.toString(2) : String(v ?? '').trim();
+  return Array.from({ length: w }, (_, i) => V(s[s.length - 1 - i] ?? '0'));
+}
+const strParam = (v) => String(v ?? '').trim();
+// Register from a description: Q, D (bit lists), clk / en / srst / arst /
+// aload: { bit, pol } (+ val: reset value bits), set / clr: { bits, pol }
+// (per bit), srstOverEn (a synchronous reset also without enable), latch.
+function specModel(s) {
+  const sig = (x, get) => (x ? (x.pol === '0' ? NOT3(V(get(x.bit))) : V(get(x.bit))) : '1');
+  const w = s.Q.length;
+  return {
+    width: w,
+    clockBit: s.latch ? undefined : s.clk.bit,
+    clock: s.latch ? null : (get) => sig(s.clk, get),
+    edge(get, q) {
+      const d = s.D.map((b) => V(get(b)));
+      const e = s.en ? sig(s.en, get) : '1';
+      return q.map((h, i) => {
+        if (!s.srst) return pick(e, h, d[i]);
+        const r = sig(s.srst, get);
+        return s.srstOverEn ? pick(r, pick(e, h, d[i]), s.srst.val[i]) : pick(e, h, pick(r, d[i], s.srst.val[i]));
+      });
+    },
+    level(get, q) {
+      let n = q;
+      if (s.latch) {
+        const e = sig(s.en, get);
+        n = n.map((h, i) => pick(e, h, V(get(s.D[i]))));
+      }
+      if (s.aload) {
+        const l = sig(s.aload, get);
+        n = n.map((h, i) => pick(l, h, V(get(s.aload.AD[i]))));
+      }
+      if (s.arst) {
+        const r = sig(s.arst, get);
+        n = n.map((h, i) => pick(r, h, s.arst.val[i]));
+      }
+      if (s.set) n = n.map((h, i) => pick(sig({ bit: s.set.bits[i], pol: s.set.pol }, get), h, '1'));
+      if (s.clr) n = n.map((h, i) => pick(sig({ bit: s.clr.bits[i], pol: s.clr.pol }, get), h, '0'));
+      return n;
+    },
+    out: (q) => s.Q.map((b, i) => [b, q[i]]),
+    // State from known output values (the waveform cursor).
+    fromBits: (vals) => s.Q.map((b) => V(vals.get(b))),
+    initial: s.init || null,
+    qBits: s.Q,
+  };
+}
+const FINE_FF = /^\$_(DFF|DFFE|SDFF|SDFFE|SDFFCE|DFFSR|DFFSRE|DLATCH|DLATCHSR|ALDFF|ALDFFE)_([PN01]+)_$/;
+const WORD_FF = /^\$(dff|dffe|adff|adffe|sdff|sdffe|sdffce|aldff|aldffe|dffsr|dffsre|dlatch|adlatch|dlatchsr)$/;
+function registerSpec(c) {
+  const T = c.type;
+  const k = (p) => c.connections[p];
+  const b0 = (p) => k(p)?.[0];
+  const on = (p) => k(p) !== undefined && k(p).length > 0;
+  let m;
+  if ((m = WORD_FF.exec(T))) {
+    const w = k('Q').length;
+    const pol = (p) => (P(c, p) ? '1' : '0');
+    const s = { Q: k('Q'), D: k('D') || [] };
+    if (T.includes('latch')) Object.assign(s, { latch: true, en: { bit: b0('EN'), pol: pol('EN_POLARITY') } });
+    else {
+      s.clk = { bit: b0('CLK'), pol: pol('CLK_POLARITY') };
+      if (on('EN')) s.en = { bit: b0('EN'), pol: pol('EN_POLARITY') };
+    }
+    if (on('ARST')) s.arst = { bit: b0('ARST'), pol: pol('ARST_POLARITY'), val: paramBits(c.parameters.ARST_VALUE, w) };
+    if (on('SRST')) {
+      s.srst = { bit: b0('SRST'), pol: pol('SRST_POLARITY'), val: paramBits(c.parameters.SRST_VALUE, w) };
+      s.srstOverEn = T !== '$sdffce';
+    }
+    if (on('ALOAD')) s.aload = { bit: b0('ALOAD'), pol: pol('ALOAD_POLARITY'), AD: k('AD') };
+    if (on('SET')) s.set = { bits: k('SET'), pol: pol('SET_POLARITY') };
+    if (on('CLR')) s.clr = { bits: k('CLR'), pol: pol('CLR_POLARITY') };
+    return s;
+  }
+  if ((m = FINE_FF.exec(T))) {
+    const [, kind, code] = m;
+    const p = [...code].map((ch) => (ch === 'P' || ch === '1' ? '1' : '0'));
+    const s = { Q: k('Q'), D: k('D') || [] };
+    const lat = kind.startsWith('DLATCH');
+    if (lat) Object.assign(s, { latch: true, en: { bit: b0('E'), pol: p[0] } });
+    else s.clk = { bit: b0('C'), pol: p[0] };
+    const rst = (val) => ({ bit: b0('R'), pol: p[1], val: [val] });
+    switch (kind) {
+      case 'DFF': if (p.length === 3) s.arst = rst(p[2]); break;
+      case 'DFFE':
+        if (p.length === 4) s.arst = rst(p[2]);
+        s.en = { bit: b0('E'), pol: p[p.length - 1] };
+        break;
+      case 'SDFF': s.srst = rst(p[2]); s.srstOverEn = true; break;
+      case 'SDFFE': case 'SDFFCE':
+        s.srst = rst(p[2]);
+        s.srstOverEn = kind === 'SDFFE';
+        s.en = { bit: b0('E'), pol: p[3] };
+        break;
+      case 'DFFSR': case 'DFFSRE': case 'DLATCHSR':
+        s.set = { bits: [b0('S')], pol: p[1] };
+        s.clr = { bits: [b0('R')], pol: p[2] };
+        if (kind === 'DFFSRE') s.en = { bit: b0('E'), pol: p[3] };
+        break;
+      case 'DLATCH': if (p.length === 3) s.arst = rst(p[2]); break;
+      case 'ALDFF': case 'ALDFFE':
+        s.aload = { bit: b0('L'), pol: p[1], AD: k('AD') };
+        if (kind === 'ALDFFE') s.en = { bit: b0('E'), pol: p[2] };
+        break;
+      default: return null;
+    }
+    return s;
+  }
+  // iCE40: SB_DFF[N][E][SR|R|SS|S]; the synchronous resets act only with E.
+  if ((m = /^SB_DFF(N?)(E?)(SR|R|SS|S)?$/.exec(T))) {
+    const s = { Q: k('Q'), D: k('D'), clk: { bit: b0('C'), pol: m[1] ? '0' : '1' } };
+    if (m[2] && on('E')) s.en = { bit: b0('E'), pol: '1' };
+    if (m[3] === 'SR' || m[3] === 'SS') s.srst = { bit: b0(m[3] === 'SR' ? 'R' : 'S'), pol: '1', val: [m[3] === 'SR' ? '0' : '1'] };
+    if (m[3] === 'R' || m[3] === 'S') s.arst = { bit: b0(m[3]), pol: '1', val: [m[3] === 'R' ? '0' : '1'] };
+    return s;
+  }
+  // ECP5
+  if (T === 'TRELLIS_FF') {
+    const s = { Q: k('Q'), D: k('DI'), clk: { bit: b0('CLK'), pol: strParam(c.parameters.CLKMUX) === 'INV' ? '0' : '1' } };
+    const ce = strParam(c.parameters.CEMUX ?? '1');
+    if (ce === '0') s.en = { bit: '0', pol: '1' };
+    else if (ce !== '1') s.en = { bit: b0('CE'), pol: ce === 'INV' ? '0' : '1' };
+    if (on('LSR')) {
+      const r = { bit: b0('LSR'), pol: strParam(c.parameters.LSRMUX) === 'INV' ? '0' : '1',
+        val: [strParam(c.parameters.REGSET) === 'SET' ? '1' : '0'] };
+      if (strParam(c.parameters.SRMODE) === 'ASYNC') s.arst = r;
+      else { s.srst = r; s.srstOverEn = true; }
+    }
+    return s;
+  }
+  // GateMate (SR asynchronous)
+  if (T === 'CC_DFF') {
+    const s = { Q: k('Q'), D: k('D'), clk: { bit: b0('CLK'), pol: P(c, 'CLK_INV') ? '0' : '1' }, init: paramBits(c.parameters.INIT, 1) };
+    if (on('EN')) s.en = { bit: b0('EN'), pol: P(c, 'EN_INV') ? '0' : '1' };
+    if (on('SR')) s.arst = { bit: b0('SR'), pol: P(c, 'SR_INV') ? '0' : '1', val: paramBits(c.parameters.SR_VAL, 1) };
+    return s;
+  }
+  // Xilinx: FDRE/FDSE (synchronous, before CE), FDCE/FDPE (asynchronous)
+  if ((m = /^FD(RE|SE|CE|PE)(_1)?$/.exec(T))) {
+    const inv = (p) => P(c, `IS_${p}_INVERTED`);
+    const s = { Q: k('Q'), D: k('D'), clk: { bit: b0('C'), pol: (!!m[2]) !== !!inv('C') ? '0' : '1' }, init: paramBits(c.parameters.INIT, 1) };
+    if (on('CE')) s.en = { bit: b0('CE'), pol: '1' };
+    const pin = { RE: 'R', SE: 'S', CE: 'CLR', PE: 'PRE' }[m[1]];
+    if (on(pin)) {
+      const r = { bit: b0(pin), pol: inv(pin) ? '0' : '1', val: [m[1] === 'RE' || m[1] === 'CE' ? '0' : '1'] };
+      if (m[1] === 'RE' || m[1] === 'SE') { s.srst = r; s.srstOverEn = true; } else s.arst = r;
+    }
+    return s;
+  }
+  // Gowin: DFF[N][S|R|P|C][E]; S/R synchronous (before CE), P/C asynchronous.
+  if ((m = /^DFF(N?)([SRPC]?)(E?)$/.exec(T)) && on('CLK')) {
+    const s = { Q: k('Q'), D: k('D'), clk: { bit: b0('CLK'), pol: m[1] ? '0' : '1' } };
+    if (m[3] && on('CE')) s.en = { bit: b0('CE'), pol: '1' };
+    const pin = { S: 'SET', R: 'RESET', P: 'PRESET', C: 'CLEAR' }[m[2]];
+    if (pin && on(pin)) {
+      const r = { bit: b0(pin), pol: '1', val: [m[2] === 'S' || m[2] === 'P' ? '1' : '0'] };
+      if (m[2] === 'S' || m[2] === 'R') { s.srst = r; s.srstOverEn = true; } else s.arst = r;
+    }
+    return s;
+  }
+  return null;
+}
+// Boolean expression with unknown inputs: the value if it is the same for
+// all values of the unknown ones, else 'x'.
+function evalX(p, env) {
+  const unk = [...p.vars].filter((v) => env[v] !== '0' && env[v] !== '1');
+  if (unk.length > 8) return 'x';
+  let r = null;
+  for (let mm = 0; mm < 2 ** unk.length; mm++) {
+    const e = {};
+    for (const v of p.vars) e[v] = env[v] === '1' ? 1 : 0;
+    unk.forEach((v, j) => { e[v] = (mm >> j) & 1; });
+    const o = p.ev(e) ? '1' : '0';
+    if (r === null) r = o;
+    else if (r !== o) return 'x';
+  }
+  return r ?? 'x';
+}
+// Standard cell flip-flops and latches from the Liberty ff / latch groups;
+// the state is [IQ, IQN].
+function libertyModel(c, sc) {
+  const st = sc.ff || sc.latch;
+  const [IQ, IQN] = st.vars;
+  const ex = (s) => (s ? parseBool(s) : null);
+  const next = ex(st.next_state);
+  const clk = ex(st.clocked_on);
+  const clr = ex(st.clear);
+  const pre = ex(st.preset);
+  const en = ex(st.enable);
+  const din = ex(st.data_in);
+  const outs = Object.entries(sc.outputs).filter(([p, f]) => f && c.connections[p]?.length)
+    .map(([p, f]) => [c.connections[p][0], ex(f)]);
+  const env = (get, q) => {
+    const e = { [IQ]: q[0] };
+    if (IQN) e[IQN] = q[1];
+    for (const p of sc.inputs) e[p] = V(get(c.connections[p]?.[0]));
+    return e;
+  };
+  const cpv = (v, h) => ({ L: '0', H: '1', N: h, T: NOT3(h) })[v] ?? 'x';
+  const clockPin = clk ? [...clk.vars][0] : undefined;
+  return {
+    width: 2,
+    clockBit: clockPin && c.connections[clockPin]?.[0],
+    clock: clk ? (get, q) => evalX(clk, env(get, q)) : null,
+    edge(get, q) {
+      const v = evalX(next, env(get, q));
+      return [v, NOT3(v)];
+    },
+    level(get, q) {
+      let n = q;
+      if (sc.latch) {
+        const e = evalX(en, env(get, n));
+        const d = evalX(din, env(get, n));
+        n = [pick(e, n[0], d), pick(e, n[1], NOT3(d))];
+      }
+      const cl = clr ? evalX(clr, env(get, n)) : '0';
+      const pr = pre ? evalX(pre, env(get, n)) : '0';
+      if (cl === '1' && pr === '1') return [cpv(st.clear_preset_var1, n[0]), cpv(st.clear_preset_var2, n[1])];
+      if (cl !== '0') n = [pick(cl, n[0], '0'), pick(cl, n[1], '1')];
+      if (pr !== '0') n = [pick(pr, n[0], '1'), pick(pr, n[1], '0')];
+      return n;
+    },
+    out: (q) => outs.map(([b, f]) => [b, evalX(f, { [IQ]: q[0], [IQN]: q[1] })]),
+    fromBits(vals) {
+      for (const [b, f] of outs) {
+        const v = V(vals.get(b));
+        if (f.vars.size === 1 && f.vars.has(IQ)) return evalX(f, { [IQ]: '1' }) === '1' ? [v, NOT3(v)] : [NOT3(v), v];
+      }
+      return ['x', 'x'];
+    },
+    initial: null,
+    qBits: outs.map(([b]) => b),
+    liberty: true,
+  };
+}
+function registerModel(c) {
+  const sc = state.stdcells?.[c.type];
+  if (sc && (sc.ff || sc.latch) && Object.keys(c.connections).every((p) => sc.inputs.includes(p) || p in sc.outputs)) {
+    try { return libertyModel(c, sc); } catch (e) { return null; }
+  }
+  const s = registerSpec(c);
+  return s && s.Q?.length ? specModel(s) : null;
+}
+
+// ---- Interactive simulation ---------------------------------------------------
+// The drawn netlist as a circuit to play with: the inputs are set in the
+// schematic (click an input port), the registers keep their state, a clock
+// input's rising edge (or a press on its clock button) clocks them. Each
+// change settles the circuit: combinational values, then asynchronous
+// set/reset and latches, then the registers whose clock had an active edge
+// (all sampled before any of them changes), again until nothing changes.
+const isim = { on: false, key: null, inputs: new Map(), regs: [], vals: null, cycles: 0, clocks: [], from: null };
+function isimModule() { return state.drawn.netlist.modules[state.drawn.top]; }
+function isimInputPorts() {
+  return Object.entries(isimModule().ports || {}).filter(([, p]) => p.direction === 'input');
+}
+// Input ports that clock registers (directly or through clock buffers).
+function isimFindClocks() {
+  const buf = new Map();
+  for (const { cell: c } of drawnCells()) {
+    const io = { BUFG: ['I', 'O'], CC_BUFG: ['I', 'O'], SB_GB: ['USER_SIGNAL_TO_GLOBAL_BUFFER', 'GLOBAL_BUFFER_OUTPUT'], $_BUF_: ['A', 'Y'], $pos: ['A', 'Y'] }[c.type];
+    if (io && c.connections[io[1]]?.length === 1) buf.set(c.connections[io[1]][0], c.connections[io[0]]?.[0]);
+  }
+  const roots = new Set();
+  for (const r of isim.regs) {
+    let b = r.clockBit;
+    for (let i = 0; i < 8 && buf.has(b); i++) b = buf.get(b);
+    if (b !== undefined) roots.add(b);
+  }
+  return isimInputPorts().filter(([, p]) => p.bits.length === 1 && roots.has(p.bits[0])).map(([n]) => n);
+}
+// Start (or restart) on the drawn netlist. from: 'cursor' takes the inputs
+// and registers at the waveform cursor; else the inputs keep their values
+// (by name; new ones are 0) and registers start unknown (X) unless the
+// netlist gives an initial value. keep: same netlist, registers kept.
+function isimStart(from, keep) {
+  const module = isimModule();
+  const old = new Map(isim.regs.map((r) => [r.path, r]));
+  const oldInputs = isim.inputs;
+  let named = null;
+  if (from === 'cursor' && state.fst && waveView?.loaded) {
+    const scope = simScopeOf(state.drawn.top);
+    if (scope) named = schematicBits(module, namedBits(module, scope, waveView.cursor));
+  }
+  const init = new Map();
+  for (const n of Object.values(module.netnames || {})) {
+    if (n.attributes?.init === undefined) continue;
+    const vs = paramBits(n.attributes.init, n.bits.length);
+    n.bits.forEach((b, i) => { if (typeof b === 'number' && vs[i] !== 'x') init.set(b, vs[i]); });
+  }
+  isim.regs = [];
+  for (const { path, cell } of drawnCells()) {
+    const m = registerModel(cell);
+    if (!m) continue;
+    m.path = path;
+    const prev = keep && old.get(path);
+    if (prev) { m.st = prev.st; m.lastClk = prev.lastClk; } else if (named) m.st = m.fromBits(named);
+    else {
+      const st = m.fromBits(init);
+      m.st = m.initial && st.every((v) => v === 'x') && m.width === 1 ? m.initial.slice() : st;
+    }
+    isim.regs.push(m);
+  }
+  isim.inputs = new Map(isimInputPorts().map(([name, p]) => {
+    const prev = oldInputs.get(name);
+    const vs = named ? p.bits.map((b) => V(named.get(b) ?? '0'))
+      : prev && prev.length === p.bits.length ? prev : p.bits.map(() => '0');
+    return [name, vs];
+  }));
+  isim.clocks = isimFindClocks();
+  if (!keep) isim.cycles = 0;
+  isim.from = named ? WaveView.timeText(waveView.cursor, state.fst.timescale) : (keep ? isim.from : null);
+  isim.key = state.drawn.json;
+  isimSettle();
+}
+function isimSettle() {
+  const module = isimModule();
+  isim.unstable = false;
+  for (let round = 0; round < 200; round++) {
+    const named = new Map();
+    for (const [n, vs] of isim.inputs) module.ports[n].bits.forEach((b, i) => { if (typeof b === 'number') named.set(b, vs[i]); });
+    for (const r of isim.regs) for (const [b, v] of r.out(r.st)) if (typeof b === 'number') named.set(b, v);
+    const vals = schematicBits(module, named);
+    const get = (b) => (typeof b === 'string' ? (b === '0' || b === '1' ? b : 'x') : vals.get(b));
+    let changed = false;
+    for (const r of isim.regs) {
+      const n = r.level(get, r.st);
+      if (n.some((v, i) => v !== r.st[i])) { r.st = n; changed = true; }
+    }
+    if (changed) continue;
+    const fired = [];
+    for (const r of isim.regs) {
+      if (!r.clock) continue;
+      const c = r.clock(get, r.st);
+      if (r.lastClk === '0' && c === '1') fired.push(r);
+      r.lastClk = c;
+    }
+    isim.vals = vals;
+    if (!fired.length) return vals;
+    const next = fired.map((r) => r.edge(get, r.st));
+    fired.forEach((r, i) => { r.st = next[i]; });
+  }
+  isim.unstable = true;
+  return isim.vals;
+}
+// Set an input (values bit 0 first) and let the circuit settle.
+function isimSet(name, vs) {
+  const old = isim.inputs.get(name);
+  if (!old) return;
+  if (isim.clocks.includes(name) && old[0] === '0' && vs[0] === '1') isim.cycles++;
+  isim.inputs.set(name, vs.slice());
+  isimSettle();
+}
+// One clock cycle on a clock input: to the other level and back.
+function isimClock(name) {
+  const v = isim.inputs.get(name)?.[0];
+  if (v === undefined) return;
+  if (v !== '0' && v !== '1') isimSet(name, ['0']);
+  const now = isim.inputs.get(name)[0];
+  isimSet(name, [NOT3(now)]);
+  isimSet(name, [now]);
 }
 
 const WIRE = {
@@ -1370,22 +1862,17 @@ function clearAnnotations(svg) {
     el.removeAttribute('data-wv');
   }
   svg.querySelector('g.wv-labels')?.remove();
+  for (const el of svg.querySelectorAll('text.wv-port')) el.remove();
+  for (const g of svg.querySelectorAll('g.isim-in')) g.classList.remove('isim-in');
 }
-function annotateSchematic() {
-  const svg = view.svg;
-  if (!svg) return;
-  clearAnnotations(svg);
-  state.annotated = null;
-  if (!state.fst || !state.drawn || !waveView?.loaded || !$('wv-values').checked) { $('wv-info').textContent = ''; return; }
-  const d = state.drawn;
-  const module = d.netlist.modules[d.top];
-  const scope = simScopeOf(d.top);
-  const t = waveView.cursor;
-  if (!scope) {
-    $('wv-info').textContent = `no instance of ${d.top} in the simulation`;
-    return;
-  }
-  const vals = schematicBits(module, namedBits(module, scope, t));
+// A value as text in the radix of the waveform panel (vs: bit 0 first).
+function valueText(vs) {
+  const raw = vs.slice().reverse().join('');
+  return waveView.format({ kind: 'vec', var: {} }, raw.replace(/z/g, 'Z').replace(/x/g, 'X'));
+}
+// Paint the values (bit -> '0'/'1'/'x'/'z') into the drawn SVG: wire colours,
+// bus values on the longest horizontal segment, values next to the ports.
+function paintValues(svg, vals) {
   const ns = 'http://www.w3.org/2000/svg';
   const labels = document.createElementNS(ns, 'g');
   labels.setAttribute('class', 'wv-labels');
@@ -1425,18 +1912,267 @@ function annotateSchematic() {
         txt.setAttribute('class', 'wv-label');
         txt.setAttribute('x', x + 3);
         txt.setAttribute('y', +best.el.getAttribute('y1') - 3);
-        const raw = vs.slice().reverse().join('');
-        txt.textContent = waveView.format({ kind: 'vec', var: {} }, raw.replace(/z/g, 'Z').replace(/x/g, 'X'));
+        txt.textContent = valueText(vs);
         if (bad) txt.setAttribute('fill', '#D55E00');
         labels.append(txt);
       }
     }
   }
   svg.append(labels);
-  state.annotated = { time: t, nets: shown, of: byClass.size };
-  $('wv-info').textContent = `${shown} of ${byClass.size} nets at ${WaveView.timeText(t, state.fst.timescale)}`
+  // Port values: left of an input, right of an output (port symbols are
+  // 30 x 20 in netlistsvg's skin, drawn with their own translate()).
+  const module = state.drawn.netlist.modules[state.drawn.top];
+  for (const [name, p] of Object.entries(module.ports || {})) {
+    const g = [...svg.querySelectorAll('g[id^="cell_"]')].find((x) => x.id === `cell_${name}`);
+    if (!g) continue;
+    const vs = p.bits.map((b) => (typeof b === 'number' ? vals.get(b) : V(b)));
+    if (vs.some((v) => v === undefined)) continue;
+    const txt = document.createElementNS(ns, 'text');
+    const input = p.direction === 'input';
+    txt.setAttribute('class', 'wv-port');
+    txt.setAttribute('x', input ? -4 : 34);
+    txt.setAttribute('y', 14);
+    txt.setAttribute('text-anchor', input ? 'end' : 'start');
+    txt.textContent = valueText(vs);
+    if (vs.some((v) => v === 'x')) txt.setAttribute('fill', '#D55E00');
+    g.append(txt);
+  }
+  return { shown, of: byClass.size };
+}
+function annotateSchematic() {
+  const svg = view.svg;
+  if (!svg) return;
+  clearAnnotations(svg);
+  state.annotated = null;
+  if (isim.on && state.drawn) {
+    if (!isim.vals) isimSettle();
+    const r = paintValues(svg, isim.vals);
+    for (const [name] of isimInputPorts()) {
+      [...svg.querySelectorAll('g[id^="cell_"]')].find((x) => x.id === `cell_${name}`)?.classList.add('isim-in');
+    }
+    state.annotated = { interactive: true, nets: r.shown, of: r.of };
+    isimInfo(r);
+    return;
+  }
+  if (!state.fst || !state.drawn || !waveView?.loaded || !$('wv-values').checked) { $('wv-info').textContent = ''; return; }
+  const d = state.drawn;
+  const module = d.netlist.modules[d.top];
+  const scope = simScopeOf(d.top);
+  const t = waveView.cursor;
+  if (!scope) {
+    $('wv-info').textContent = `no instance of ${d.top} in the simulation`;
+    return;
+  }
+  const r = paintValues(svg, schematicBits(module, namedBits(module, scope, t)));
+  state.annotated = { time: t, nets: r.shown, of: r.of };
+  $('wv-info').textContent = `${r.shown} of ${r.of} nets at ${WaveView.timeText(t, state.fst.timescale)}`
     + ` (instance ${scope.name} of ${scope.component})`;
 }
+
+// ---- Interactive mode: toolbar, input ports, bus input editor ----------------
+function setInteractive(on) {
+  closeInputPopup();
+  if (on && !state.drawn) { setStatus('show a schematic first', true); return; }
+  isim.on = on;
+  $('isim').classList.toggle('on', on);
+  $('ibar').hidden = !on;
+  if (on) {
+    isim.inputs = new Map();
+    isimStart(isimCanUseCursor() ? 'cursor' : null, false);
+  }
+  annotateSchematic();
+}
+function isimCanUseCursor() {
+  return !!(state.fst && waveView?.loaded && state.drawn && simScopeOf(state.drawn.top));
+}
+function isimInfo(r) {
+  const clocks = $('i-clocks');
+  const want = isim.clocks.join(',');
+  if (clocks.dataset.names !== want) {
+    clocks.dataset.names = want;
+    clocks.replaceChildren(...isim.clocks.map((name, i) => {
+      const b = document.createElement('button');
+      b.textContent = `⏵ ${name}`;
+      b.title = `one clock cycle on ${name} (to the other level and back)${i === 0 ? '; key C' : ''}`;
+      b.onclick = () => { isimClock(name); annotateSchematic(); };
+      return b;
+    }));
+  }
+  $('i-cursor').hidden = !isimCanUseCursor();
+  const stored = isim.regs.flatMap((x) => (x.liberty ? [x.st[0]] : x.st));
+  const unknown = stored.filter((v) => v !== '0' && v !== '1').length;
+  const parts = [];
+  if (isim.clocks.length) parts.push(`${isim.cycles} clock cycle${isim.cycles === 1 ? '' : 's'}`);
+  if (stored.length) parts.push(`${unknown} of ${stored.length} register bits unknown${unknown ? ' (X, until a reset)' : ''}`);
+  parts.push(`${r.shown} of ${r.of} nets`);
+  if (isim.from) parts.push(`started from the waveform at ${isim.from}`);
+  if (isim.unstable) parts.push('does not settle (a loop without a register?)');
+  $('i-info').textContent = parts.join(' · ');
+}
+// Values typed into the bus editor: decimal (negative: two's complement),
+// 0x… hex, 0b… binary, or VHDL's "0101" and x"5".
+function parseValue(text, w) {
+  const t = text.trim().replace(/_/g, '');
+  let n;
+  if (/^0x[0-9a-f]+$/i.test(t) || /^0b[01]+$/i.test(t) || /^-?\d+$/.test(t)) n = BigInt(t);
+  else if (/^"[01]+"$/.test(t)) n = BigInt(`0b${t.slice(1, -1)}`);
+  else if (/^x"[0-9a-f]+"$/i.test(t)) n = BigInt(`0x${t.slice(2, -1)}`);
+  else return null;
+  const m = 1n << BigInt(w);
+  return fromBig(((n % m) + m) % m, w);
+}
+const ipop = { name: null };
+function closeInputPopup() {
+  ipop.name = null;
+  $('ipop').hidden = true;
+}
+function isimApply(name, vs) {
+  isimSet(name, vs);
+  annotateSchematic();
+  if (ipop.name === name) fillInputPopup();
+}
+function fillInputPopup() {
+  const name = ipop.name;
+  const vs = isim.inputs.get(name);
+  $('ip-name').textContent = `${name} (${vs.length} bits)`;
+  $('ip-bits').replaceChildren(...vs.map((v, i) => {
+    const b = document.createElement('button');
+    b.textContent = v.toUpperCase();
+    b.className = `b${v}`;
+    b.title = `${name}(${i}): click to toggle`;
+    b.onclick = () => {
+      const n = vs.slice();
+      n[i] = n[i] === '1' ? '0' : '1';
+      isimApply(name, n);
+    };
+    return b;
+  }).reverse());
+  const big = toBig(vs, false);
+  if (document.activeElement !== $('ip-val')) $('ip-val').value = big === null ? '' : String(big);
+}
+function openInputPopup(name, el) {
+  ipop.name = name;
+  fillInputPopup();
+  const pop = $('ipop');
+  pop.hidden = false;
+  const box = $('viewbox').getBoundingClientRect();
+  const r = el.getBoundingClientRect();
+  pop.style.left = `${Math.max(4, Math.min(r.right + 8 - box.left, box.width - pop.offsetWidth - 4))}px`;
+  pop.style.top = `${Math.max(4, Math.min(r.top - box.top - 8, box.height - pop.offsetHeight - 4))}px`;
+}
+function isimClickPort(el) {
+  const name = el.id.slice('cell_'.length);
+  const vs = isim.inputs.get(name);
+  if (!vs) return;
+  if (vs.length === 1) {
+    closeInputPopup();
+    isimApply(name, [vs[0] === '1' ? '0' : '1']);
+  } else openInputPopup(name, el);
+}
+function stepInput(delta) {
+  const name = ipop.name;
+  const vs = isim.inputs.get(name);
+  const m = 1n << BigInt(vs.length);
+  const n = toBig(vs.map((v) => (v === '1' ? '1' : '0')), false);
+  isimApply(name, fromBig((((n + BigInt(delta)) % m) + m) % m, vs.length));
+}
+$('isim').onclick = () => setInteractive(!isim.on);
+$('i-restart').onclick = () => { closeInputPopup(); isim.inputs = new Map(); isimStart(null, false); annotateSchematic(); };
+$('i-cursor').onclick = () => { closeInputPopup(); isimStart('cursor', false); annotateSchematic(); };
+$('i-off').onclick = () => setInteractive(false);
+$('ip-close').onclick = closeInputPopup;
+$('ip-inc').onclick = () => stepInput(1);
+$('ip-dec').onclick = () => stepInput(-1);
+$('ip-val').onkeydown = (ev) => {
+  if (ev.key === 'Escape') { closeInputPopup(); return; }
+  if (ev.key !== 'Enter') return;
+  const vs = parseValue($('ip-val').value, isim.inputs.get(ipop.name).length);
+  $('ip-val').classList.toggle('bad', !vs);
+  if (vs) { $('ip-val').blur(); isimApply(ipop.name, vs); }
+};
+document.addEventListener('keydown', (ev) => {
+  if (!isim.on || ev.ctrlKey || ev.metaKey || ev.altKey) return;
+  if (ev.target.closest?.('input, select, textarea, .cm-editor, [contenteditable]')) return;
+  if (ev.key === 'Escape') closeInputPopup();
+  if ((ev.key === 'c' || ev.key === 'C') && isim.clocks.length) {
+    isimClock(isim.clocks[0]);
+    annotateSchematic();
+    ev.preventDefault();
+  }
+});
+// For tests and scripts.
+state.interactive = {
+  start: (on = true) => { setInteractive(on); return isim.on; },
+  set: (name, value) => {
+    const vs = isim.inputs.get(name);
+    if (!vs) return false;
+    const n = Array.isArray(value) ? value : parseValue(String(value), vs.length);
+    isimApply(name, n);
+    return true;
+  },
+  clock: (name) => { isimClock(name || isim.clocks[0]); annotateSchematic(); },
+  clocks: () => isim.clocks.slice(),
+  click: (name) => {
+    const el = [...$('view').querySelectorAll('g[id^="cell_"]')].find((g) => g.id === `cell_${name}`);
+    if (el) clickAt(el);
+    return !!el;
+  },
+  // Port values as strings (MSB first; x unknown).
+  ports: () => {
+    const module = isimModule();
+    const get = (b) => (typeof b === 'string' ? V(b) : isim.vals.get(b) ?? '?');
+    return Object.fromEntries(Object.entries(module.ports).map(([n, p]) => [n, p.bits.map(get).reverse().join('')]));
+  },
+  registers: () => isim.regs.length,
+  // For tests: play the simulation's input changes (clock inputs first at
+  // each time) into the interactive circuit from power-up and compare the
+  // outputs with the simulation after each time step.
+  replay: () => {
+    const module = isimModule();
+    const scope = simScopeOf(state.drawn.top);
+    if (!scope) return null;
+    const ports = Object.entries(module.ports).map(([n, p]) => ({ n, p, v: simVar(scope, n) })).filter((x) => x.v);
+    const ins = ports.filter((x) => x.p.direction === 'input');
+    const outs = ports.filter((x) => x.p.direction === 'output');
+    const sig = (x) => state.fst.signals[x.v.handle];
+    const times = [...new Set(ins.flatMap((x) => sig(x).times))].sort((a, b) => a - b);
+    setInteractive(true);
+    isim.inputs = new Map();
+    isimStart(null, false);
+    const bitsAt = (x, t) => {
+      const raw = waveView.valueAt(x.v.handle, t) ?? '';
+      return x.p.bits.map((b, i) => LOGIC(raw[raw.length - 1 - i] ?? 'x'));
+    };
+    let checked = 0;
+    let wrong = 0;
+    let unknown = 0;
+    const firstWrong = [];
+    for (const t of times) {
+      const order = [...ins].sort((a, b) => isim.clocks.includes(b.n) - isim.clocks.includes(a.n));
+      for (const x of order) {
+        const vs = bitsAt(x, t);
+        if (vs.join() !== isim.inputs.get(x.n).join()) isimSet(x.n, vs);
+      }
+      for (const x of outs) {
+        const want = bitsAt(x, t);
+        x.p.bits.forEach((b, i) => {
+          if (want[i] !== '0' && want[i] !== '1') return;
+          const got = typeof b === 'string' ? V(b) : isim.vals.get(b);
+          if (got !== '0' && got !== '1') { unknown++; return; }
+          checked++;
+          if (got !== want[i]) {
+            wrong++;
+            if (firstWrong.length < 3) firstWrong.push(`${x.n}(${i}) at ${t}: ${got}, simulation ${want[i]}`);
+          }
+        });
+      }
+    }
+    annotateSchematic();
+    return { steps: times.length, checked, wrong, unknown, firstWrong, cycles: isim.cycles, registers: isim.regs.length };
+  },
+  info: () => $('i-info').textContent,
+  unstable: () => isim.unstable,
+};
 
 // For tests: compute the output ports from all other named values at time t
 // and compare them with the simulation.
@@ -1448,10 +2184,10 @@ state.checkValues = (t) => {
   const named = namedBits(module, scope, t);
   // Output bits driven by cells the page evaluates (not by registers).
   const comb = new Set();
-  for (const c of Object.values(module.cells || {})) {
+  for (const { cell: c } of drawnCells()) {
     const f = d.fns.get(c) ?? decodeLut(c, signalNames(module));
     if (f) for (const g of [f, ...(f.more || [])]) comb.add(g.output.bit);
-    else if (CARRY_CELLS[c.type]) ['O', 'CO', 'S'].forEach((p) => (c.port_directions?.[p] === 'output' ? c.connections[p] : []).forEach((b) => comb.add(b)));
+    else if (PRIM_CELLS[c.type]) Object.keys(c.connections).filter((p) => !primInputs(c).includes(p)).forEach((p) => c.connections[p].forEach((b) => comb.add(b)));
     else if (c.type.startsWith('$') && c.connections.Y && evalWordCell(c, () => '0')) c.connections.Y.forEach((b) => comb.add(b));
   }
   const outBits = Object.values(module.ports).filter((p) => p.direction === 'output').flatMap((p) => p.bits)

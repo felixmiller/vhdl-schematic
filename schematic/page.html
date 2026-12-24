@@ -64,9 +64,32 @@
   .wv-axis, .wv-rows { display: block; }
   .wv-rows:focus { outline: none; }
   .wv-scroll { flex: 1; overflow-y: auto; overflow-x: hidden; }
+  #ibar { display: flex; flex-wrap: wrap; gap: 0.3rem 0.6rem; align-items: center; padding: 0.25rem 0.6rem;
+          font-size: 0.85rem; background: #eef7f2; border-bottom: 1px solid #cfe5d8; }
+  #ibar[hidden] { display: none; }
+  #ibar button { padding: 0.05rem 0.5rem; }
+  #ibar .ihint { color: #555; }
+  #ibar #i-off { margin-left: auto; border: none; background: none; font-size: 1.1rem; cursor: pointer; }
+  #i-clocks { display: inline-flex; gap: 0.3rem; }
+  #isim.on { font-weight: bold; background: #cfe5d8; }
+  #view svg g.isim-in { cursor: pointer; }
+  #view svg g.isim-in path { stroke: #009E73; stroke-width: 1.6px; }
+  #view svg text.wv-port { font: bold 10px ui-monospace, monospace; paint-order: stroke; stroke: #fff; stroke-width: 3px; }
+  #ipop { position: absolute; z-index: 5; background: #fff; border: 1px solid #bbb; border-radius: 6px;
+          box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2); padding: 0.3rem 0.5rem 0.45rem; font-size: 0.85rem; }
+  #ipop[hidden] { display: none; }
+  #ipop .dhead { display: flex; justify-content: space-between; gap: 1rem; align-items: baseline; }
+  #ipop .dhead button { border: none; background: none; font-size: 1.1rem; cursor: pointer; }
+  #ipop .bits { display: flex; gap: 2px; margin: 0.25rem 0; }
+  #ipop .bits button { font: 0.85rem ui-monospace, monospace; padding: 0.1rem 0; width: 1.5rem; }
+  #ipop .bits button.b1 { background: #c9eadb; border-color: #009E73; }
+  #ipop .bits button.bx { background: #f6dccb; }
+  #ipop .row { display: flex; gap: 0.3rem; align-items: center; }
+  #ipop .row button { padding: 0.05rem 0.5rem; }
+  #ipop input.bad { outline: 2px solid #D55E00; }
   #view svg text.wv-label { font: 9px ui-monospace, monospace; paint-order: stroke; stroke: #fff; stroke-width: 3px; }
   #view.dragging { cursor: grabbing; }
-  #view svg { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+  #view svg { position: absolute; left: 0; top: 0; transform-origin: 0 0; overflow: visible; }
   #hint { position: absolute; inset: 0; display: grid; place-items: center; color: #888; }
   #view svg g.selected { filter: drop-shadow(0 0 1.5px #d40000) drop-shadow(0 0 1.5px #d40000); }
   #details { position: absolute; right: 0.6rem; bottom: 0.6rem; max-width: min(34rem, 92%);
@@ -193,6 +216,7 @@
     <button id="zoom-in" title="zoom in">+</button>
     <button id="zoom-out" title="zoom out">−</button>
     <button id="fit">fit</button>
+    <button id="isim" title="interactive: set the inputs in the schematic (click an input port) and clock the registers">interactive</button>
     <label>colours <select id="skin">
       <option value="colour" selected>full</option>
       <option value="minimal">minimal</option>
@@ -208,8 +232,23 @@
   </div>
   <div id="wave" hidden><div id="wave-hint">Write a testbench in the testbench tab and press “Simulate”;
     the waveforms appear here (in <a href="https://surfer-project.org/" target="_blank" rel="noopener">Surfer</a>).</div></div>
+  <div id="ibar" hidden>
+    <b>Interactive</b> <span class="ihint">click an input to change it</span>
+    <span id="i-clocks"></span>
+    <button id="i-restart" title="inputs to 0, registers unknown (X) as at power-up">restart</button>
+    <button id="i-cursor" hidden title="inputs and registers as at the cursor of the waveform panel">from the waveform</button>
+    <span class="legend"><b class="l1">1</b> <b class="l0">0</b> <b class="lx">X</b></span>
+    <small id="i-info"></small>
+    <button id="i-off" title="leave interactive mode">×</button>
+  </div>
   <div id="viewbox">
   <div id="view"><div id="hint">Edit the VHDL and press “Show schematic”.</div></div>
+  <div id="ipop" hidden>
+    <div class="dhead"><b id="ip-name"></b><button id="ip-close" title="close (Esc)">×</button></div>
+    <div id="ip-bits" class="bits" title="most significant bit on the left"></div>
+    <div class="row"><button id="ip-dec" title="value − 1">−1</button><button id="ip-inc" title="value + 1">+1</button>
+      <input id="ip-val" size="9" spellcheck="false" title="a value: decimal, 0x… hex, 0b… binary or &quot;0101&quot;; Enter sets it"></div>
+  </div>
   <div id="details" hidden>
     <div class="dhead"><b id="d-title"></b><button id="d-close" title="close (Esc)">×</button></div>
     <div id="d-body"></div>

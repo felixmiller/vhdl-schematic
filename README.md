@@ -30,6 +30,15 @@ nets (also for gate-level, FPGA and standard cell targets). The waveforms
 (4.4 MB) are loaded on first use from `docs/sim/` and `docs/surfer/`, so
 they need the hosted page or a web server.
 
+"Interactive" turns the schematic into a circuit to play with, without a
+testbench: a click on an input port toggles it (buses get a small editor
+for bits and values), a clock button or the key C clocks the registers,
+and the wires show the values as above. It works on every target, from
+the RTL schematic to FPGA primitives and standard cells: the page
+simulates the drawn netlist itself, registers included (they start
+unknown, X, until a reset). After a simulation it can start from the
+waveform cursor.
+
 A target selector also shows the design after synthesis:
 
 - generic gates (`synth`);

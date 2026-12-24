@@ -195,6 +195,64 @@ console.log(`${okSel ? 'ok  ' : 'FAIL'} select by click: panel ${selRtl.open ? '
 await page.screenshot({ path: path.join(shots, `${kind}-select-rtl.png`) });
 await page.keyboard.press('Escape');
 
+// Interactive mode with real clicks: the counter starts unknown, a reset
+// and three enabled clock cycles (button, then key C) give q = 0011; the
+// ALU's bus input a is set in its editor.
+async function clickPort(name) {
+  const box = await page.evaluate((n) => {
+    const g = [...document.querySelectorAll('#view g[id^="cell_"]')].find((x) => x.id === `cell_${n}`);
+    const r = g?.querySelector('path')?.getBoundingClientRect();
+    return r ? { x: r.x + r.width / 3, y: r.y + r.height / 2 } : null;
+  }, name);
+  if (box) await page.mouse.click(box.x, box.y);
+  return box;
+}
+const portText = () => page.evaluate(() => Object.fromEntries([...document.querySelectorAll('#view g[id^="cell_"]')]
+  .filter((g) => g.querySelector('text.wv-port')).map((g) => [g.id.slice(5), g.querySelector('text.wv-port').textContent])));
+{
+  const counter = examples.find((e) => e.name === '01-counter');
+  await page.evaluate(() => { document.getElementById('target').value = 'generic'; });
+  await run('interactive-counter', { vhdl: counter.text });
+  await page.click('#isim');
+  const start = await portText();
+  await clickPort('rst');
+  await page.click('#i-clocks button');
+  await clickPort('rst');
+  await clickPort('en');
+  await page.click('#i-clocks button');
+  await page.keyboard.press('c');
+  await page.keyboard.press('c');
+  const after = await portText();
+  const info = await page.evaluate(() => document.getElementById('i-info').textContent);
+  await page.screenshot({ path: path.join(shots, `${kind}-interactive-counter.png`) });
+  const okC = start.q === 'XXXX' && start.clk === '0' && after.q === '0011' && after.max === '0' && after.en === '1'
+    && /^4 clock cycles · 0 of 4 register bits unknown/.test(info);
+  if (!okC) failed++;
+  console.log(`${okC ? 'ok  ' : 'FAIL'} interactive counter: q ${start.q} at the start, after reset and 3 cycles ${after.q}; ${info}`);
+  const alu = examples.find((e) => e.name === '05-alu');
+  await run('interactive-alu', { vhdl: alu.text });
+  await clickPort('a');
+  const pop = await page.evaluate(() => !document.getElementById('ipop').hidden);
+  await page.fill('#ip-val', '5');
+  await page.press('#ip-val', 'Enter');
+  await clickPort('b');
+  await page.fill('#ip-val', '0b0011');
+  await page.press('#ip-val', 'Enter');
+  await page.click('#ip-inc');
+  const add = await portText();
+  await page.keyboard.press('Escape');
+  const okA = pop && add.a === '0101' && add.b === '0100' && add.op === '00' && add.y === '1001' && add.zero === '0';
+  if (!okA) failed++;
+  console.log(`${okA ? 'ok  ' : 'FAIL'} interactive ALU: editor ${pop ? 'opens' : 'missing'}, a ${add.a} + b ${add.b} (op ${add.op}) = ${add.y}, zero ${add.zero}`);
+  await page.screenshot({ path: path.join(shots, `${kind}-interactive-alu.png`) });
+  await page.click('#i-off');
+  const off = await page.evaluate(() => ({ bar: document.getElementById('ibar').hidden, labels: document.querySelectorAll('#view text.wv-port').length }));
+  const okO = off.bar && off.labels === 0;
+  if (!okO) failed++;
+  console.log(`${okO ? 'ok  ' : 'FAIL'} interactive off: bar ${off.bar ? 'hidden' : 'shown'}, ${off.labels} port values left`);
+  await page.evaluate(() => { document.getElementById('target').value = 'rtl'; });
+}
+
 // FPGA targets: loaded on demand; from file:// the page must say why not.
 const targets = {
   ice40: 'SB_LUT4', ecp5: 'TRELLIS_FF', gowin: 'DFFRE', gatemate: 'CC_DFF', 'gatemate-luttree': 'CC_L2T4', xilinx: 'FDRE',
@@ -541,6 +599,30 @@ if (page_url.startsWith('file:')) {
       if (exName === '07-fsm' && t === 'rtl') await page.screenshot({ path: path.join(shots, `${kind}-values-fsm.png`) });
     }
     await page.evaluate(() => { document.getElementById('target').value = 'rtl'; });
+  }
+  // Interactive simulation against GHDL: the testbench's input changes
+  // played into the netlist of each target from power-up; all outputs must
+  // match the simulation (unknown only before the first reset).
+  const ALL_TARGETS = ['rtl', 'generic', 'gates-nand', 'gates-all', 'ice40', 'ecp5', 'gowin', 'gatemate',
+    'gatemate-luttree', 'xilinx', 'cells-cmos', 'cells-sky130', 'cells-gf180', 'cells-ihp'];
+  for (const exName of ['01-counter', '06-shift-register', '07-fsm', '08-accu', '04-ripple-adder']) {
+    const ex = examples.find((e) => e.name === exName);
+    await page.selectOption('#example', String(examples.indexOf(ex)));
+    await page.evaluate(() => window.schematic.exampleRun);
+    await simulate(`replay-${exName}`);
+    const rows = [];
+    for (const t of exName === '04-ripple-adder' ? ['rtl', 'gates-nand', 'gowin', 'cells-gf180'] : ALL_TARGETS) {
+      await page.evaluate((v) => { document.getElementById('target').value = v; }, t);
+      await page.evaluate(() => window.schematic.show());
+      const r = await page.evaluate(() => window.schematic.interactive.replay());
+      const okR = r && r.checked > 0 && r.wrong === 0 && r.unknown <= 1;
+      if (!okR) failed++;
+      rows.push(`${okR ? '' : 'FAIL '}${t} ${r ? `${r.checked}/${r.wrong}/${r.unknown}` : 'no instance'}`);
+      if (r && r.firstWrong.length) rows.push(r.firstWrong.join('; '));
+    }
+    const okAll = !rows.some((x) => x.startsWith('FAIL'));
+    console.log(`${okAll ? 'ok  ' : 'FAIL'} interactive replay ${exName} (checked/wrong/unknown output bits): ${rows.join(', ')}`);
+    await page.evaluate(() => { window.schematic.interactive.start(false); document.getElementById('target').value = 'rtl'; });
   }
   const counter = examples[0];
   // A failing assertion: marked in the testbench, counted in the status.

@@ -998,3 +998,50 @@ GHDL sources).
   cells equal the simulation (0 wrong of 60 to 84 bits per case; 100% of
   the nets known except the re-encoded state machine). 22 of 22 from disk,
   108 of 108 over HTTP, Chrome 156 and Firefox 146.
+
+## Interactive simulation in the schematic (2026-12-24)
+
+- "interactive" in the schematic toolbar: the page simulates the drawn
+  netlist in JavaScript (no GHDL, works from disk too). A click on an
+  input port toggles a 1-bit input; a bus input opens an editor (bit
+  buttons MSB first, -1 / +1, a value: decimal, 0x, 0b, "0101", x"5").
+  Clock inputs (input ports that reach a register's clock, also through
+  BUFG / CC_BUFG / SB_GB) get a button for one cycle (to the other level
+  and back; key C for the first). Values next to every port and on the
+  wires as in the waveform mode. Restart: inputs 0, registers X (or the
+  netlist's init value). With a simulation loaded it starts from the
+  waveform cursor (inputs and named registers); moving the cursor ends
+  interactive mode.
+- Settling after each change: combinational values (the values engine),
+  then level-sensitive register inputs (asynchronous set/reset, latches),
+  then all registers whose effective clock went 0 to 1, sampled before any
+  of them changes; repeated until stable (200 rounds, then "does not
+  settle").
+- Register models as one description (Q, D, clock, enable, synchronous /
+  asynchronous reset with value and priority, set/clear per bit, async
+  load, latch), from Yosys's simlib/simcells and the vendor cells_sim.v:
+  $dff ... $dlatchsr, the fine-grained $_DFF_* ... $_ALDFFE_*, iCE40
+  SB_DFF* (synchronous reset only with E), ECP5 TRELLIS_FF (CEMUX, LSRMUX,
+  SRMODE, REGSET), Gowin DFF[N][S|R|P|C][E], GateMate CC_DFF (SR
+  asynchronous), Xilinx FDRE/FDSE/FDCE/FDPE (and _1), and standard cells
+  from the Liberty ff / latch groups (clocked_on, next_state, clear,
+  preset, clear_preset_var1/2, enable, data_in; state IQ/IQN).
+- Values engine additions (also used by the waveform mode): submodule
+  instances are inlined (the RTL ripple adder and the accumulator's parity
+  now get values), Gowin ALU (all ALU_MODEs), PFUMX, L6MUX21, MUX2_LUT5..8,
+  MUXF7/8, CC_MX2/4, INV, buffers, GND/VCC/VLO/VHI. Gates, LUTs and
+  standard cells with unknown inputs: the output is known when the table
+  agrees for all values of the unknown inputs (without this, a reset made
+  of gates could not clear an unknown register).
+- Test: the testbench's input changes played into the interactive circuit
+  (clock inputs first at each time) from power-up, all output port bits
+  compared with GHDL after each time step. Probe over all 8 examples on
+  all 14 targets: 0 wrong; at most 1 unknown bit (before the first reset,
+  where GHDL's comparison on "UUUU" gives a 0). The state machine replays
+  on all synthesis targets too (only ports are compared, the re-encoding
+  does not matter). In test.mjs: counter, shift register, state machine,
+  accumulator on all 14 targets, ripple adder on 4; real clicks on the
+  counter (reset, clock button, key C: q = 0011) and the ALU (bus editor).
+
+- Results: 27 of 27 from disk, 118 of 118 over HTTP, Chrome 156 and
+  Firefox 146.
