@@ -22,6 +22,8 @@ TARGET_DIRS="ice40 lattice gowin gatemate xilinx"
 # the page and loaded on demand.
 SIM_BUILD=${SIM_BUILD:-$root/build/wasm/web}
 SURFER_BUILD=${SURFER_BUILD:-$root/build/surfer-web}
+# Verilog simulation: Icarus Verilog for the browser (scripts/iverilog-wasm-build.sh).
+IVERILOG_BUILD=${IVERILOG_BUILD:-$root/build/iverilog-wasm}
 YOSYS_WASM=${YOSYS_WASM:-$YOSYS_BUILD/yosys}
 OUT=${OUT:-$root/docs/index.html}
 rm -rf "$T"; mkdir -p "$T" "$(dirname "$OUT")"
@@ -34,8 +36,11 @@ gz "$T/worker.js" "$T/worker.js.gz"
 # The simulation worker (the page puts the emscripten glue in front).
 "$S/tools/node_modules/.bin/esbuild" "$S/sim-worker.js" --minify --log-level=warning --outfile="$T/sim-worker.js"
 gz "$T/sim-worker.js" "$T/sim-worker.js.gz"
-# FST reader and waveform panel.
-for f in fst wave; do
+# The Verilog simulation worker (Icarus Verilog, a module worker).
+"$S/tools/node_modules/.bin/esbuild" "$S/vsim-worker.js" --minify --log-level=warning --outfile="$T/vsim-worker.js"
+gz "$T/vsim-worker.js" "$T/vsim-worker.js.gz"
+# FST and VCD readers and waveform panel.
+for f in fst vcd wave; do
   "$S/tools/node_modules/.bin/esbuild" "$S/$f.js" --minify --log-level=warning --outfile="$T/$f.js"
   gz "$T/$f.js" "$T/$f.js.gz"
 done
@@ -90,10 +95,18 @@ cp "$root"/scripts/wasi-libghdl-build.sh "$root"/scripts/yosys-wasi-build.sh \
    "$root"/docker/wasi.Dockerfile "$root"/docker/wasm.Dockerfile \
    "$root"/docker/alire-setup.sh "$A/build/"
 cp "$S"/page.html "$S"/page.js "$S"/worker.js "$S"/editor.js "$S"/build.sh "$S"/assemble.py \
-   "$S"/make-skins.py "$S"/sim-worker.js "$S"/surfer.html "$S"/fst.js "$S"/wave.js "$A/schematic/"
-cp "$root"/scripts/wasm-build.sh "$root"/scripts/surfer-web-build.sh "$root"/docker/surfer.Dockerfile "$A/build/"
+   "$S"/make-skins.py "$S"/sim-worker.js "$S"/vsim-worker.js "$S"/surfer.html "$S"/fst.js "$S"/vcd.js \
+   "$S"/wave.js "$A/schematic/"
+cp "$root"/scripts/wasm-build.sh "$root"/scripts/surfer-web-build.sh "$root"/docker/surfer.Dockerfile \
+   "$root"/scripts/iverilog-wasm-build.sh "$root"/docker/iverilog.Dockerfile "$A/build/"
+# Icarus Verilog: the port patch and build script of the recipe used, and
+# what the build recorded (upstream commit, emscripten, patch hash).
+mkdir -p "$A/build/iverilog"
+cp "$root"/ext/engine-recipe/build/patches/iverilog-wasm-port.patch "$root"/ext/engine-recipe/build/build-iverilog-wasm.sh \
+   "$root"/ext/engine-recipe/README.md "$IVERILOG_BUILD/BUILD-INFO.txt" "$A/build/iverilog/"
 cp -r "$S/examples" "$S/liberty" "$A/schematic/"
 cp "$root/ghdl/COPYING.md" "$A/LICENSES/GHDL-GPL-2.0.md"
+cp "$root/build/iverilog-work/iverilog/COPYING" "$A/LICENSES/IcarusVerilog-GPL-2.0.txt"
 cp "$root/yosys/frontends/ghdl/lib/LICENSE" "$A/LICENSES/ghdl-yosys-plugin-GPL-3.0.txt"
 cp "$root/yosys/COPYING" "$A/LICENSES/Yosys-ISC.txt"
 cp "$root/ext/gnat-llvm-16.1.5-COPYING3" "$A/LICENSES/GNAT-runtime-GPL-3.0.txt"
@@ -128,6 +141,11 @@ SD=$(dirname "$OUT")/sim
 mkdir -p "$SD"
 gz "$SIM_BUILD/ghdl-web.js" "$SD/ghdl-sim.js.gz"
 gz "$SIM_BUILD/ghdl-web.wasm" "$SD/ghdl-sim.wasm.gz"
+mkdir -p "$SD/iverilog"
+for p in ivlpp ivl vvp; do
+  gz "$IVERILOG_BUILD/$p.mjs" "$SD/iverilog/$p.mjs.gz"
+  gz "$IVERILOG_BUILD/$p.wasm" "$SD/iverilog/$p.wasm.gz"
+done
 VD=$(dirname "$OUT")/surfer
 rm -rf "$VD"; mkdir -p "$VD"
 cp "$S/surfer.html" "$VD/index.html"

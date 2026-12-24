@@ -122,21 +122,25 @@
 </header>
 <div class="left">
   <div class="opts">
+    <label>language <select id="lang" title="the language of design and testbench (loads an example)">
+      <option value="vhdl" selected>VHDL</option>
+      <option value="verilog">Verilog</option>
+    </select></label>
     <label>example <select id="example" title="loads an example into the editor (Ctrl+Z goes back)"></select></label>
   </div>
   <div class="etabs">
     <button id="tab-design" class="on" title="the design: schematic and simulation">design.vhd</button>
-    <button id="tab-tb" title="the testbench: simulation only (its last entity is simulated)">testbench.vhd</button>
+    <button id="tab-tb" title="the testbench: simulation only">testbench.vhd</button>
   </div>
   <div id="vhdl" class="editor"></div>
   <div id="tb" class="editor" hidden></div>
   <div class="opts">
-    <label>top entity <input type="text" id="top" placeholder="(automatic)"></label>
+    <label><span id="top-label">top entity</span> <input type="text" id="top" placeholder="(automatic)"></label>
     <label>standard <select id="std">
       <option value="08" selected>VHDL-2008</option>
       <option value="93">VHDL-93</option>
     </select></label>
-    <label><input type="checkbox" id="synopsys" checked> -fsynopsys</label>
+    <label id="synopsys-opt"><input type="checkbox" id="synopsys" checked> -fsynopsys</label>
   </div>
   <div class="opts">
     <label>target <select id="target">
@@ -178,7 +182,7 @@
   <div class="opts">
     <button id="simulate" disabled>Simulate</button>
     <label>stop at <input type="text" id="stop" value="100 us" size="7"
-      title="GHDL's --stop-time; a testbench should end itself with std.env.finish"></label>
+      title="the simulation stops there at the latest; a testbench should end itself (std.env.finish, $finish)"></label>
     <small>Ctrl+Enter in the testbench</small>
   </div>
   <details id="logbox"><summary>Log</summary><pre id="script"></pre><pre id="log"></pre></details>
@@ -203,7 +207,12 @@
     the CMOS example is <code>cmos_cells.lib</code> from Yosys.
     Simulation: GHDL 6.1.0 compiled with emscripten (its interpreter,
     <code>--interp</code>; GPL-2.0-or-later, zlib from emscripten under the
-    zlib licence), loaded on demand from <code>sim/</code>. Waveforms:
+    zlib licence), loaded on demand from <code>sim/</code>. Verilog:
+    Yosys's own frontend (<code>read_verilog</code>) for the schematic,
+    Icarus Verilog (ivlpp, ivl, vvp; GPL-2.0-or-later) compiled with
+    emscripten with the port patch of noslacklabs/engine-recipe (from
+    AlexMercer12138/iverilog) for the simulation, loaded on demand from
+    <code>sim/iverilog/</code>. Waveforms:
     Surfer 0.7.0 (EUPL-1.2), loaded on demand from <code>surfer/</code>.
     <a id="sources" href="#">Download the sources archive</a> (patches,
     build scripts, licence texts and the exact source versions).</small></p>

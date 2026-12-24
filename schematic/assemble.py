@@ -3,10 +3,10 @@ the gzip files made by build.sh.
 
 Usage: assemble.py PAGE.html PAGE.js BUILD_DIR OUT.html EXAMPLES_DIR
 Each embedded file becomes <script type="application/octet-stream" id=...>
-with base64 text (never parsed as script, safe inside HTML). The VHDL
-examples (EXAMPLES_DIR/*.vhd, in file name order; first comment line =
-title; NAME.tb.vhd next to NAME.vhd is its testbench) become a JSON list
-in <script type="application/json">.
+with base64 text (never parsed as script, safe inside HTML). The
+examples (EXAMPLES_DIR/*.vhd, then *.v, in file name order; first comment
+line = title; NAME.tb.vhd or NAME.tb.v next to it is its testbench) become
+a JSON list in <script type="application/json">.
 """
 import base64
 import glob
@@ -19,6 +19,8 @@ page_html, page_js, build, out, examples_dir = sys.argv[1:6]
 EMBED = [
     ("worker-b64", "worker.js.gz"),
     ("simworker-b64", "sim-worker.js.gz"),
+    ("vsimworker-b64", "vsim-worker.js.gz"),
+    ("vcd-b64", "vcd.js.gz"),
     ("editor-b64", "editor.js.gz"),
     ("fst-b64", "fst.js.gz"),
     ("wave-b64", "wave.js.gz"),
@@ -52,19 +54,24 @@ embedded = "\n".join(
     for eid, name in EMBED
 )
 examples = []
-for path in sorted(glob.glob(os.path.join(examples_dir, "*.vhd"))):
-    if path.endswith(".tb.vhd"):
-        continue
-    with open(path, encoding="utf-8") as f:
-        text = f.read()
-    tb = ""
-    if os.path.exists(path[:-4] + ".tb.vhd"):
-        with open(path[:-4] + ".tb.vhd", encoding="utf-8") as f:
-            tb = f.read()
-    first = text.splitlines()[0] if text else ""
-    if not first.startswith("--"):
-        sys.exit(f"{path}: the first line must be a comment with the title")
-    examples.append({"name": os.path.basename(path)[:-4], "title": first[2:].strip(), "text": text, "tb": tb})
+# VHDL examples (NAME.vhd with NAME.tb.vhd), then Verilog (NAME.v with
+# NAME.tb.v); the first line is a comment with the title.
+for ext, comment, lang in ((".vhd", "--", "vhdl"), (".v", "//", "verilog")):
+    for path in sorted(glob.glob(os.path.join(examples_dir, "*" + ext))):
+        if path.endswith(".tb" + ext):
+            continue
+        with open(path, encoding="utf-8") as f:
+            text = f.read()
+        tb = ""
+        base = path[:-len(ext)]
+        if os.path.exists(base + ".tb" + ext):
+            with open(base + ".tb" + ext, encoding="utf-8") as f:
+                tb = f.read()
+        first = text.splitlines()[0] if text else ""
+        if not first.startswith(comment):
+            sys.exit(f"{path}: the first line must be a comment with the title")
+        examples.append({"name": os.path.basename(base), "lang": lang, "title": first[len(comment):].strip(),
+                         "text": text, "tb": tb})
 if not examples:
     sys.exit(f"no examples in {examples_dir}")
 # Inside a script element: no "<" at all (</script>, <!--), JSON escapes it.

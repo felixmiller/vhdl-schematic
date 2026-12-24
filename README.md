@@ -2,9 +2,9 @@
 
 **Try it:** <https://felixmiller.github.io/vhdl-schematic/>
 
-A single web page that turns VHDL into a schematic. GHDL 6.1.0 and Yosys
-0.72 (with ghdl-yosys-plugin) are compiled into one WebAssembly module and
-run in your browser; nothing is sent anywhere. The page is one
+A single web page that turns VHDL or Verilog into a schematic. GHDL 6.1.0
+and Yosys 0.72 (with ghdl-yosys-plugin) are compiled into one WebAssembly
+module and run in your browser; nothing is sent anywhere. The page is one
 self-contained HTML file (6.3 MB) that also works when opened from disk.
 
 The schematic follows TerosHDL's schematic viewer: Yosys runs
@@ -38,6 +38,19 @@ the RTL schematic to FPGA primitives and standard cells: the page
 simulates the drawn netlist itself, registers included (they start
 unknown, X, until a reset). After a simulation it can start from the
 waveform cursor.
+
+Verilog: the language menu switches editors, examples and tools. Yosys's
+own frontend (`read_verilog`, with `-sv` for its SystemVerilog subset)
+makes the schematic; [Icarus Verilog](https://github.com/steveicarus/iverilog)
+(ivlpp, ivl and vvp compiled with emscripten, built with the port patch of
+[noslacklabs/engine-recipe](https://github.com/noslacklabs/engine-recipe),
+1.1 MB loaded on first use from `docs/sim/iverilog/`) simulates the
+testbench. The page adds a module that dumps all signals to a VCD file and
+stops at the stop time; `$error`, `$warning`, `$info` and failed
+assertions are marked in the editors with their time. Everything else
+(targets, waveform panel, values on the schematic, interactive mode,
+Surfer) works the same for both languages. `?lang=verilog` in the address
+opens the page in Verilog.
 
 A target selector also shows the design after synthesis:
 

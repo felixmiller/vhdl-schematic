@@ -1081,4 +1081,55 @@ GHDL sources).
   output and the same VCD (apart from the date) as native Icarus 14.0
   devel from OSS CAD Suite 2026-11-07; syntax errors and $error reports are
   identical too. 0.45 s for the three programs including instantiation.
-- Not yet in the page.
+- In the page since 2026-12-24 (next section).
+
+## Verilog in the page (2026-12-24)
+
+- Language menu (VHDL / Verilog; remembered in localStorage, `?lang=verilog`
+  in the address). Switching loads the same example in the other
+  language; editor mode (CodeMirror legacy mode verilog in a Compartment),
+  tab names (design.v, testbench.v), "top module", standard menu
+  (SystemVerilog-2012 default, Verilog-2005), -fsynopsys hidden.
+- Schematic: `read_verilog -sv design.v` (without -sv for Verilog-2005),
+  then the same script as for VHDL. read_verilog is part of Yosys's
+  essential set, so both Yosys modules (page and targets) have it.
+- Simulation: `schematic/vsim-worker.js`, a module worker; the page sends
+  the three emscripten ES module loaders (imported from blob URLs; their
+  URL lookups are skipped with instantiateWasm or caught) and the wasm
+  bytes. One instance per program run, as for GHDL. ivlpp -L over
+  design.v, testbench.v and the page's module `vhdl_schematic_run` (in
+  its own file, last): `$dumpfile("wave.vcd"); $dumpvars;` unless the
+  sources call $dumpvars, and `#STOP $finish` with its own `timescale
+  1ps/1ps (1fs/1fs for a stop time in fs). ivl config as the driver
+  writes it plus `timescale:1ns/1ps` (default for files without
+  `timescale; Icarus's own default is 1 s). vvp -n. 30 s limit per step.
+- `schematic/vcd.js`: VCD reader with the result of fst.js (timescale
+  exponent plus multiplier, scopes, vars with "q[3:0]" names, vectors
+  extended to their width as VCD defines, aliases share a handle);
+  integers shown as signed decimal, reals as numbers. The page's own
+  module is removed from the scopes. The waveform cursor is rescaled
+  when a new file has another time unit (it kept 235 ns as 235 ps).
+- Values on the schematic: VCD has no module names, so the scope of the
+  drawn top module is the one that has all its ports and most of its
+  other named nets (the deeper one of equal ones, the instance rather
+  than the testbench).
+- Messages: Yosys "FILE:LINE: ERROR:/Warning:", Icarus "FILE:LINE:
+  error:/warning:/sorry:/syntax error" and continuation lines, at run time
+  "ERROR: FILE:LINE: text" + "Time: T Scope: S" (INFO, WARNING, ERROR,
+  FATAL; T converted with the VCD's timescale). Verilog messages have no
+  column: the mark covers the line.
+- Examples: `schematic/examples/NN-name.v` with `NN-name.tb.v`, the same
+  eight designs and checks as in VHDL (Verilog-2005 designs; testbenches
+  use $error and $info). Checked with native Icarus 14.0 devel (-g2012 and
+  -g2005) and Yosys 0.70: same results as the VHDL testbenches, no
+  warnings.
+- Test: language switch, all Verilog examples drawn, Yosys error marked,
+  simulation from disk explains why not; over HTTP all Verilog examples
+  simulate without errors with every net of the schematic known, Surfer
+  shows the VCD, the interactive replay against Icarus (counter on all 14
+  targets, the others on 2 to 6) has 0 wrong and 0 unknown bits, $error
+  marked with its time, a compile error marked, stop time and the time
+  limit work.
+
+- Results: 40 of 40 from disk, 149 of 149 over HTTP, Chrome 156 and
+  Firefox 146. Page 6.74 MB; Icarus Verilog 1.1 MB on first use.

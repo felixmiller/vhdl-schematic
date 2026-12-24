@@ -830,20 +830,24 @@ async function show() {
       return result;
     }
   }
-  const ghdl = `ghdl --std=${$('std').value}${$('synopsys').checked ? ' -fsynopsys' : ''} design.vhd -e${top ? ` ${top}` : ''}`;
+  const file = LANGS[state.lang].design;
+  // VHDL through GHDL (ghdl-yosys-plugin), Verilog through Yosys's own
+  // frontend (SystemVerilog subset with -sv).
+  const front = state.lang === 'verilog' ? `read_verilog${$('std').value === '2005' ? '' : ' -sv'} ${file}`
+    : `ghdl --std=${$('std').value}${$('synopsys').checked ? ' -fsynopsys' : ''} ${file} -e${top ? ` ${top}` : ''}`;
   const topArg = top ? ` -top ${top}` : '';
   const step = !target.cmd ? 'proc'
     : target.cmd.includes('{top}') ? target.cmd.replace('{top}', topArg) : `${target.cmd}${topArg}`;
-  const script = [ghdl, top ? `hierarchy -top ${top}` : 'hierarchy -auto-top', step, extra,
+  const script = [front, top ? `hierarchy -top ${top}` : 'hierarchy -auto-top', step, extra,
     'write_json netlist.json'].filter(Boolean).join('; ');
   $('script').textContent = `yosys -p "${script}"`;
   setStatus('synthesizing…');
   const t0 = performance.now();
-  const r = await yosys(target.binary, ['-p', script], { 'design.vhd': getCode() }, ['netlist.json']);
+  const r = await yosys(target.binary, ['-p', script], { [file]: getCode() }, ['netlist.json']);
   const tYosys = performance.now() - t0;
   $('log').textContent = r.error || r.stdout + r.stderr;
-  // GHDL's messages for the design, as marks in the editor.
-  state.messages = VhdlEditor.parseMessages(`${r.stdout || ''}${r.stderr || ''}`, 'design.vhd');
+  // GHDL's or Yosys's messages for the design, as marks in the editor.
+  state.messages = VhdlEditor.parseMessages(`${r.stdout || ''}${r.stderr || ''}`, file);
   VhdlEditor.showMessages(editor, state.messages);
   const firstError = state.messages.find((m) => m.severity === 'error');
   state.jump = firstError ? { tab: 'design', msg: firstError } : null;
@@ -914,38 +918,60 @@ $('pane-wave').onclick = () => showPane('wave');
 state.showPane = showPane;
 
 // Simulation: GHDL for the browser (emscripten build of the same GHDL,
-// --interp) in a worker of its own, loaded on first use from sim/ next to
-// the page. A run analyses design.vhd and testbench.vhd, then elaborates
-// and runs the testbench's last entity with FST output (the interpreter
-// writes no VCD or GHW). A run that takes too long ends the worker.
+// --interp) for VHDL, Icarus Verilog (emscripten build of ivlpp, ivl and
+// vvp) for Verilog, each in a worker of its own, loaded on first use from
+// sim/ next to the page. A run that takes too long ends the worker.
 state.simTimeoutMs = 30000;
+const sims = { vhdl: null, verilog: null };
 let simAssets = null;
-let sim = null;
+let vsimAssets = null;
+function fromDisk(what) {
+  if (location.protocol === 'file:') {
+    throw new Error(`${what} is a separate file that the browser does not load `
+      + 'for a page opened from disk: use the hosted page or any web server');
+  }
+}
+function startSim(lang, url, options, init) {
+  const s = { worker: new Worker(url, options), pending: new Map(), nextId: 1 };
+  s.worker.onmessage = (ev) => {
+    const done = s.pending.get(ev.data.id);
+    s.pending.delete(ev.data.id);
+    if (done) done(ev.data);
+  };
+  sims[lang] = s;
+  return simRequest(lang, init).then((r) => {
+    if (r.error) { sims[lang] = null; throw new Error(r.error); }
+  });
+}
 async function loadSim() {
   if (!simAssets) {
-    if (location.protocol === 'file:') {
-      throw new Error('the simulator is a separate file that the browser does not load '
-        + 'for a page opened from disk: use the hosted page or any web server');
-    }
+    fromDisk('the simulator');
     const [glue, wasm, code, data] = await Promise.all([fetchGz('sim/ghdl-sim.js.gz'),
       fetchGz('sim/ghdl-sim.wasm.gz', 'the simulator'), unpack('simworker-b64'), unpack('data-tar-b64')]);
     simAssets = { glue, wasm, code, data };
   }
-  if (!sim) {
+  if (!sims.vhdl) {
     const url = URL.createObjectURL(new Blob([simAssets.glue, '\n', simAssets.code], { type: 'text/javascript' }));
-    const s = { worker: new Worker(url), pending: new Map(), nextId: 1 };
-    s.worker.onmessage = (ev) => {
-      const done = s.pending.get(ev.data.id);
-      s.pending.delete(ev.data.id);
-      if (done) done(ev.data);
-    };
-    sim = s;
-    const r = await simRequest({ type: 'init', wasm: simAssets.wasm.slice(0), data: simAssets.data.slice(0) });
-    if (r.error) { sim = null; throw new Error(r.error); }
+    await startSim('vhdl', url, {}, { type: 'init', wasm: simAssets.wasm.slice(0), data: simAssets.data.slice(0) });
   }
 }
-function simRequest(msg, timeoutMs = 0) {
-  const s = sim;
+const ICARUS = ['ivlpp', 'ivl', 'vvp'];
+async function loadVsim() {
+  if (!vsimAssets) {
+    fromDisk('the Verilog simulator');
+    const dec = new TextDecoder();
+    const parts = await Promise.all([unpack('vsimworker-b64'), ...ICARUS.flatMap((p) => [
+      fetchGz(`sim/iverilog/${p}.mjs.gz`), fetchGz(`sim/iverilog/${p}.wasm.gz`, p === 'ivl' ? 'the Verilog simulator' : null)])]);
+    vsimAssets = { code: parts[0], programs: Object.fromEntries(ICARUS.map((p, i) => [p, { js: dec.decode(parts[1 + 2 * i]), wasm: parts[2 + 2 * i] }])) };
+  }
+  if (!sims.verilog) {
+    const url = URL.createObjectURL(new Blob([vsimAssets.code], { type: 'text/javascript' }));
+    const programs = Object.fromEntries(Object.entries(vsimAssets.programs).map(([p, x]) => [p, { js: x.js, wasm: x.wasm.slice(0) }]));
+    await startSim('verilog', url, { type: 'module' }, { type: 'init', programs });
+  }
+}
+function simRequest(lang, msg, timeoutMs = 0) {
+  const s = sims[lang];
   const id = s.nextId++;
   return new Promise((resolve, reject) => {
     let timer = null;
@@ -953,12 +979,114 @@ function simRequest(msg, timeoutMs = 0) {
     if (timeoutMs) {
       timer = setTimeout(() => {
         s.worker.terminate();
-        if (sim === s) sim = null;
-        reject(new Error(`stopped after ${timeoutMs / 1000} s`));
+        if (sims[lang] === s) sims[lang] = null;
+        const e = new Error(`stopped after ${timeoutMs / 1000} s`);
+        e.timeout = true;
+        reject(e);
       }, timeoutMs);
     }
     s.worker.postMessage({ ...msg, id });
   });
+}
+
+// VHDL: analyse both files, then elaborate and run the testbench's last
+// entity with FST output (the interpreter writes no VCD or GHW).
+async function runGhdl(tb, stop) {
+  const entities = [...tb.matchAll(/^\s*entity\s+(\w+)\s+is\b/gim)];
+  if (!entities.length) throw new Error('the testbench needs an entity (the last one in testbench.vhd is simulated)');
+  const top = entities[entities.length - 1][1];
+  setStatus('loading the simulator…');
+  try { await loadSim(); } catch (e) { throw new Error(`cannot load the simulator: ${e.message}`); }
+  const opts = [`--std=${$('std').value}`, ...($('synopsys').checked ? ['-fsynopsys'] : [])];
+  const enc = new TextEncoder();
+  const files = { 'design.vhd': enc.encode(getCode()), 'testbench.vhd': enc.encode(tb) };
+  const t0 = performance.now();
+  // Time resolution: the coarsest the design's time values allow (ns for
+  // typical testbenches), so the waveform's time axis is in that unit too.
+  const runArgs = ['--elab-run', ...opts, '--time-resolution=auto', top, '--fst=wave.fst',
+    ...(stop ? [`--stop-time=${stop}`] : [])];
+  $('script').textContent = `ghdl -a ${opts.join(' ')} design.vhd testbench.vhd\nghdl ${runArgs.join(' ')}`;
+  let log = '';
+  try {
+    setStatus('analysing…');
+    const a = await simRequest('vhdl', { type: 'run', args: ['-a', ...opts, 'design.vhd', 'testbench.vhd'], files }, state.simTimeoutMs);
+    log += a.output + (a.error ? `\n${a.error}` : '');
+    if (a.status !== 0) return { log, top, stage: 'analysis', status: a.status, ms: performance.now() - t0 };
+    setStatus('simulating…');
+    const r = await simRequest('vhdl', { type: 'run', args: runArgs, files: a.files }, state.simTimeoutMs);
+    log += (log ? '\n' : '') + r.output + (r.error ? `\n${r.error}` : '');
+    const end = /simulation (?:finished|stopped)[^@\n]*@(\S+)/.exec(log);
+    return { log, top, stage: 'simulation', status: r.status, ms: performance.now() - t0, wave: r.files?.['wave.fst'], end: end && end[1] };
+  } catch (e) {
+    e.log = log;
+    throw e;
+  }
+}
+
+// Verilog: preprocess (ivlpp, one pass over all files, `line directives
+// keep the file names), compile (ivl with the configuration the iverilog
+// driver would write) and run (vvp). The modules that nothing instantiates
+// are simulated. A module of the page's own (vhdl_schematic_run) dumps all
+// signals to wave.vcd (unless the sources call $dumpvars themselves) and
+// ends the simulation at the stop time. Files without `timescale get
+// 1ns/1ps (Icarus's own default is 1 s).
+const VLOG_RUN = 'vhdl_schematic_run';
+const TIME_FS = { fs: 1, ps: 1e3, ns: 1e6, us: 1e9, ms: 1e12, sec: 1e15 };
+function icarusConf(gen) {
+  return ['basedir:/', 'module:system.vpi', 'module:v2005_math.vpi', ...(gen !== '2005' ? ['module:v2009.vpi'] : []),
+    `generation:${gen}`, 'generation:no-specify', 'generation:no-interconnect', 'generation:assertions',
+    'generation:xtypes', 'generation:icarus-misc', 'generation:io-range-error', 'generation:no-strict-ca-eval',
+    'generation:no-strict-expr-width', 'generation:shared-loop-index', 'generation:no-verilog-ams',
+    'generation:strict-net-var-declaration', 'generation:strict-parameter-declaration', 'warnings:nu',
+    'ignore_missing_modules:false', 'timescale:1ns/1ps', 'out:out.vvp', 'iwidth:32', 'widthcap:65536',
+    'functor:cprop', 'functor:nodangle', 'flag:DLL=vvp.tgt', ''].join('\n');
+}
+async function runIcarus(tb, stop) {
+  if (!/\bmodule\s+\w+/.test(tb)) throw new Error('the testbench needs a module (the modules that nothing instantiates are simulated)');
+  setStatus('loading the simulator…');
+  try { await loadVsim(); } catch (e) { throw new Error(`cannot load the simulator: ${e.message}`); }
+  const gen = $('std').value;
+  const design = getCode();
+  const enc = new TextEncoder();
+  const dump = !/\$dumpvars\b/.test(design + tb);
+  const helper = [];
+  if (dump) helper.push('  initial begin', '    $dumpfile("wave.vcd");', '    $dumpvars;', '  end');
+  if (stop) {
+    const [, num, unit] = /^([\d.]+)(\w+)$/.exec(stop);
+    const fs = unit === 'fs';
+    helper.unshift(`\`timescale 1${fs ? 'fs' : 'ps'} / 1${fs ? 'fs' : 'ps'}`);
+    helper.push(`  initial #${Math.round(Number(num) * TIME_FS[unit] / (fs ? 1 : 1e3))} $finish;`);
+  }
+  const files = { 'design.v': enc.encode(design), 'testbench.v': enc.encode(tb) };
+  if (helper.length) {
+    const head = helper[0].startsWith('`') ? [helper.shift()] : [];
+    files[`${VLOG_RUN}.v`] = enc.encode([...head, `module ${VLOG_RUN};`, ...helper, 'endmodule', ''].join('\n'));
+  }
+  const srcs = Object.keys(files);
+  $('script').textContent = `iverilog -g${gen} -o out.vvp ${srcs.join(' ')}\nvvp -n out.vvp`;
+  const t0 = performance.now();
+  let log = '';
+  try {
+    setStatus('compiling…');
+    const pp = await simRequest('verilog', { type: 'run', program: 'ivlpp', args: ['-L', ...srcs], files }, state.simTimeoutMs);
+    log += pp.stderr + (pp.error ? `\n${pp.error}` : '');
+    if (pp.status !== 0) return { log, stage: 'compilation', status: pp.status, ms: performance.now() - t0 };
+    const c = await simRequest('verilog', {
+      type: 'run', program: 'ivl', args: ['-C', 'ivl.conf', '--', 'src.v'],
+      files: { 'ivl.conf': enc.encode(icarusConf(gen)), 'src.v': enc.encode(`${pp.stdout}\n`) },
+    }, state.simTimeoutMs);
+    log += [c.stdout, c.stderr, c.error].filter(Boolean).join('\n');
+    const vvp = c.files?.['out.vvp'];
+    if (c.status !== 0 || !vvp) return { log, stage: 'compilation', status: c.status || 1, ms: performance.now() - t0 };
+    setStatus('simulating…');
+    const r = await simRequest('verilog', { type: 'run', program: 'vvp', args: ['-n', 'out.vvp'], files: { 'out.vvp': vvp } }, state.simTimeoutMs);
+    log += (log ? '\n' : '') + [r.stdout, r.stderr, r.error].filter(Boolean).join('\n');
+    const name = Object.keys(r.files || {}).find((n) => /\.vcd$/i.test(n));
+    return { log, stage: 'simulation', status: r.status, ms: performance.now() - t0, wave: name && r.files[name], waveName: name };
+  } catch (e) {
+    e.log = log;
+    throw e;
+  }
 }
 
 const STOP_TIME = /^\d+(\.\d+)?(fs|ps|ns|us|ms|sec)$/;
@@ -975,68 +1103,63 @@ async function simulate() {
   };
   $('simulate').disabled = true;
   $('run').disabled = true;
+  const verilog = state.lang === 'verilog';
+  const L = LANGS[state.lang];
   const tb = VhdlEditor.getText(tbEditor);
-  const entities = [...tb.matchAll(/^\s*entity\s+(\w+)\s+is\b/gim)];
-  if (!entities.length) return fail('the testbench needs an entity (the last one in testbench.vhd is simulated)');
-  const top = entities[entities.length - 1][1];
   const stop = $('stop').value.replace(/\s+/g, '');
   if (stop && !STOP_TIME.test(stop)) return fail(`stop time "${$('stop').value}": a number and fs, ps, ns, us, ms or sec`);
+  let run;
   try {
-    setStatus('loading the simulator…');
-    await loadSim();
+    run = await (verilog ? runIcarus : runGhdl)(tb, stop);
   } catch (e) {
-    return fail(`cannot load the simulator: ${e.message}`);
-  }
-  const opts = [`--std=${$('std').value}`, ...($('synopsys').checked ? ['-fsynopsys'] : [])];
-  const enc = new TextEncoder();
-  const files = { 'design.vhd': enc.encode(getCode()), 'testbench.vhd': enc.encode(tb) };
-  const t0 = performance.now();
-  // Time resolution: the coarsest the design's time values allow (ns for
-  // typical testbenches), so the waveform's time axis is in that unit too.
-  const runArgs = ['--elab-run', ...opts, '--time-resolution=auto', top, '--fst=wave.fst',
-    ...(stop ? [`--stop-time=${stop}`] : [])];
-  $('script').textContent = `ghdl -a ${opts.join(' ')} design.vhd testbench.vhd\nghdl ${runArgs.join(' ')}`;
-  let log = '';
-  let a;
-  let r = null;
-  try {
-    setStatus('analysing…');
-    a = await simRequest({ type: 'run', args: ['-a', ...opts, 'design.vhd', 'testbench.vhd'], files }, state.simTimeoutMs);
-    log += a.output + (a.error ? `\n${a.error}` : '');
-    if (a.status === 0) {
-      setStatus('simulating…');
-      r = await simRequest({ type: 'run', args: runArgs, files: a.files }, state.simTimeoutMs);
-      log += (log ? '\n' : '') + r.output + (r.error ? `\n${r.error}` : '');
+    if (e.log !== undefined) $('log').textContent = e.log;
+    if (e.timeout) {
+      return fail(`simulation ${e.message}: set a stop time, or end the testbench with ${verilog ? '$finish' : 'std.env.finish'}`, { timeout: true });
     }
-  } catch (e) {
-    $('log').textContent = log;
-    return fail(`simulation ${e.message}: set a stop time, or end the testbench with std.env.finish`, { timeout: true });
+    return fail(e.message);
   }
-  const ms = performance.now() - t0;
+  const { log, ms, stage, status } = run;
+  const wave = run.wave && run.wave.length ? run.wave : null;
   $('log').textContent = log;
-  // Messages of GHDL and of the testbench (report, assert) as marks.
-  const dm = VhdlEditor.parseMessages(log, 'design.vhd');
-  const tm = VhdlEditor.parseMessages(log, 'testbench.vhd');
+  // The waveform, read first: Icarus's messages give times in its units.
+  let fst = null;
+  let readError = null;
+  if (wave) {
+    try {
+      fst = await (verilog ? Vcd : Fst).read(wave);
+      // The page's own module (Verilog) is not part of the design.
+      fst.scopes = fst.scopes.filter((sc) => sc.name !== VLOG_RUN);
+    } catch (e) {
+      readError = `cannot read the waveform: ${e.message}`;
+    }
+  }
+  const top = run.top || fst?.scopes[0]?.name || '';
+  // Messages of the tools and of the testbench (report, assert) as marks.
+  const dm = VhdlEditor.parseMessages(log, L.design);
+  const tm = VhdlEditor.parseMessages(log, L.tb);
+  for (const m of [...dm, ...tm]) {
+    if (m.rawTime === undefined) continue;
+    m.time = fst ? WaveView.timeText(Number(m.rawTime) * fst.unit, fst.timescale) : m.rawTime;
+    m.text = `@${m.time} ${m.text}`;
+  }
   VhdlEditor.showMessages(editor, dm);
   VhdlEditor.showMessages(tbEditor, tm);
   const firstError = dm.find((m) => m.severity === 'error') || tm.find((m) => m.severity === 'error');
   state.jump = firstError ? { tab: dm.includes(firstError) ? 'design' : 'testbench', msg: firstError } : null;
   const reports = tm.filter((m) => m.time !== undefined).length + dm.filter((m) => m.time !== undefined).length;
   const errors = [...dm, ...tm].filter((m) => m.severity === 'error').length;
-  const stage = a.status !== 0 ? 'analysis' : 'simulation';
-  const status = a.status !== 0 ? a.status : r.status;
-  const wave = r?.files?.['wave.fst'];
   Object.assign(result, { status, stage, ms, reports, errors, top, log });
-  if (status !== 0 && !(wave && wave.length)) {
-    const line = log.split('\n').find((l) => /error|failure/i.test(l)) || `exit ${status}`;
+  if (status !== 0 && !wave) {
+    const line = log.split('\n').find((l) => /error|failure|I give up/i.test(l)) || `exit ${status}`;
     $('logbox').open = true;
     const res = fail(`${stage} failed: ${line.trim()}`);
     if (firstError) $('status').classList.add('jump');
     return res;
   }
-  const end = /simulation (?:finished|stopped)[^@\n]*@(\S+)/.exec(log);
+  if (!wave) return fail(`no waveform: the testbench wrote no ${verilog ? 'VCD file' : 'FST file'}`);
+  const end = run.end || (fst ? WaveView.timeText(fst.end, fst.timescale) : null);
   const simStatus = () => {
-    setStatus(`simulated${end ? ` to ${end[1]}` : ''} in ${(ms / 1000).toFixed(2)} s`
+    setStatus(`simulated${end ? ` to ${end}` : ''} in ${(ms / 1000).toFixed(2)} s`
       + (reports ? `, ${reports} report${reports > 1 ? 's' : ''}` : '')
       + (errors ? `, ${errors} error${errors > 1 ? 's' : ''} (marked in the editor)` : ''), errors > 0);
     if (firstError) $('status').classList.add('jump');
@@ -1045,15 +1168,16 @@ async function simulate() {
   result.wave = wave;
   state.wave = wave;
   state.waveTop = top;
+  $('dl-fst').download = verilog ? (run.waveName || 'wave.vcd') : 'wave.fst';
+  $('dl-fst').textContent = verilog ? 'VCD' : 'FST';
   download('dl-fst', wave, 'application/octet-stream');
-  $('wave-info').textContent = `${top}${end ? `, 0 to ${end[1]}` : ''}`;
+  $('wave-info').textContent = `${top}${end ? `, 0 to ${end}` : ''}`;
   state.lastSim = result;
-  try {
-    state.fst = await Fst.read(wave);
-    result.signals = state.fst.signals.length - 1;
-  } catch (e) {
-    result.error = `cannot read the waveform: ${e.message}`;
-    setStatus(result.error, true);
+  state.fst = fst;
+  if (fst) result.signals = fst.signals.length - 1;
+  else {
+    result.error = readError;
+    setStatus(readError, true);
   }
   $('simulate').disabled = false;
   $('run').disabled = false;
@@ -1179,7 +1303,25 @@ function simScopeOf(entity) {
       walk(s.scopes);
     }
   })(state.fst.scopes);
-  return found;
+  if (found) return found;
+  // A VCD file (Verilog) names no modules: the scope that has all ports of
+  // the drawn top module and most of its other named nets (the deeper one
+  // of equal ones: the instance rather than the testbench's signals).
+  const module = state.drawn?.netlist.modules[state.drawn.top];
+  if (!module) return null;
+  const ports = Object.keys(module.ports || {});
+  const names = Object.entries(module.netnames || {}).filter(([, n]) => !n.hide_name).map(([k]) => k);
+  let best = null;
+  (function walk(scopes, depth) {
+    for (const s of scopes) {
+      if (ports.every((p) => simVar(s, p))) {
+        const score = names.filter((n) => simVar(s, n)).length * 100 + depth;
+        if (!best || score > best.score) best = { s, score };
+      }
+      walk(s.scopes, depth + 1);
+    }
+  })(state.fst.scopes, 0);
+  return best ? best.s : null;
 }
 function simVar(scope, name) {
   const parts = name.toLowerCase().split('.');
@@ -1966,7 +2108,7 @@ function annotateSchematic() {
   const r = paintValues(svg, schematicBits(module, namedBits(module, scope, t)));
   state.annotated = { time: t, nets: r.shown, of: r.of };
   $('wv-info').textContent = `${r.shown} of ${r.of} nets at ${WaveView.timeText(t, state.fst.timescale)}`
-    + ` (instance ${scope.name} of ${scope.component})`;
+    + ` (instance ${scope.name}${scope.component ? ` of ${scope.component}` : ''})`;
 }
 
 // ---- Interactive mode: toolbar, input ports, bus input editor ----------------
@@ -2229,10 +2371,10 @@ state.setCode = (text) => VhdlEditor.setText(editor, text);
 
 // Example menu: loads the example (Ctrl+Z in the editor goes back) and
 // shows its schematic; the top entity is found automatically.
-for (const [i, ex] of EXAMPLES.entries()) $('example').add(new Option(ex.title, String(i)));
 $('example').onchange = () => {
   const ex = EXAMPLES[Number($('example').value)];
   if (!ex) return;
+  state.exampleName = ex.name;
   VhdlEditor.setText(editor, ex.text);
   VhdlEditor.setText(tbEditor, ex.tb || '');
   $('top').value = '';
@@ -2240,13 +2382,58 @@ $('example').onchange = () => {
 };
 state.examples = EXAMPLES;
 
+// Language: VHDL (GHDL) or Verilog (Yosys's frontend, Icarus Verilog).
+// Switching loads the same example in the other language (Ctrl+Z in the
+// editors goes back). Remembered in the browser; ?lang=verilog in the
+// address chooses it too.
+const LANGS = {
+  vhdl: { design: 'design.vhd', tb: 'testbench.vhd', top: 'top entity', std: [['08', 'VHDL-2008'], ['93', 'VHDL-93']] },
+  verilog: { design: 'design.v', tb: 'testbench.v', top: 'top module', std: [['2012', 'SystemVerilog-2012'], ['2005', 'Verilog-2005']] },
+};
+const stdChoice = {};
+state.lang = 'vhdl';
+function setLang(lang, load = true) {
+  const L = LANGS[lang] ? lang : 'vhdl';
+  if (state.lang && $('std').options.length) stdChoice[state.lang] = $('std').value;
+  state.lang = L;
+  $('lang').value = L;
+  const c = LANGS[L];
+  $('tab-design').textContent = c.design;
+  $('tab-tb').textContent = c.tb;
+  $('top-label').textContent = c.top;
+  $('synopsys-opt').hidden = L !== 'vhdl';
+  const keep = stdChoice[L] ?? c.std[0][0];
+  $('std').replaceChildren(...c.std.map(([v, t]) => new Option(t, v, v === keep, v === keep)));
+  const mine = [...EXAMPLES.entries()].filter(([, ex]) => (ex.lang || 'vhdl') === L);
+  $('example').replaceChildren(...mine.map(([i, ex]) => new Option(ex.title, String(i))));
+  const same = mine.find(([, ex]) => ex.name === state.exampleName) || mine[0];
+  if (same) $('example').value = String(same[0]);
+  try { localStorage.setItem('vhdl-schematic-lang', L); } catch (e) { /* no storage */ }
+  if (editor) {
+    VhdlEditor.setLanguage(editor, L);
+    VhdlEditor.setLanguage(tbEditor, L);
+    VhdlEditor.showMessages(editor, []);
+    VhdlEditor.showMessages(tbEditor, []);
+  }
+  if (load && same) $('example').onchange();
+}
+$('lang').onchange = () => setLang($('lang').value);
+state.setLang = setLang;
+{
+  let lang = new URLSearchParams(location.search).get('lang');
+  if (!LANGS[lang]) { try { lang = localStorage.getItem('vhdl-schematic-lang'); } catch (e) { lang = null; } }
+  setLang(LANGS[lang] ? lang : 'vhdl', false);
+}
+
 async function init() {
   try {
     await loadScript('editor-b64');
-    await Promise.all([loadScript('fst-b64'), loadScript('wave-b64')]);
+    await Promise.all([loadScript('fst-b64'), loadScript('vcd-b64'), loadScript('wave-b64')]);
     initWaveView();
-    editor = VhdlEditor.create($('vhdl'), EXAMPLES[0].text, () => { if (state.ready) show(); });
-    tbEditor = VhdlEditor.create($('tb'), EXAMPLES[0].tb || '', () => { if (state.ready) simulate(); });
+    const first = EXAMPLES[Number($('example').value)] || EXAMPLES[0];
+    state.exampleName = first.name;
+    editor = VhdlEditor.create($('vhdl'), first.text, () => { if (state.ready) show(); }, state.lang);
+    tbEditor = VhdlEditor.create($('tb'), first.tb || '', () => { if (state.ready) simulate(); }, state.lang);
   } catch (e) {
     setStatus(`cannot start the editor: ${e}`, true);
     return;

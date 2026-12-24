@@ -81,7 +81,9 @@ await run('example', { vhdl: null });
 await run('example-again', { vhdl: null });
 // Example menu: each example, chosen as a user would, loads and draws
 // with its last entity as top (top entity field left empty).
-const examples = await page.evaluate(() => window.schematic.examples.map((e) => ({ name: e.name, title: e.title, text: e.text, tb: e.tb })));
+const allExamples = await page.evaluate(() => window.schematic.examples.map((e, i) => ({ index: i, lang: e.lang, name: e.name, title: e.title, text: e.text, tb: e.tb })));
+const examples = allExamples.filter((e) => e.lang === 'vhdl');
+const vexamples = allExamples.filter((e) => e.lang === 'verilog');
 for (const [i, ex] of examples.entries()) {
   await page.selectOption('#example', String(i));
   const r = await page.evaluate(async () => {
@@ -251,6 +253,55 @@ const portText = () => page.evaluate(() => Object.fromEntries([...document.query
   if (!okO) failed++;
   console.log(`${okO ? 'ok  ' : 'FAIL'} interactive off: bar ${off.bar ? 'hidden' : 'shown'}, ${off.labels} port values left`);
   await page.evaluate(() => { document.getElementById('target').value = 'rtl'; });
+}
+
+// Verilog: the language menu switches editors, menu and labels and loads
+// the same example in Verilog; every Verilog example draws (Yosys's
+// read_verilog) with its top module found automatically; a syntax error is
+// marked in the editor.
+{
+  await page.evaluate(() => { document.getElementById('target').value = 'rtl'; });
+  await page.selectOption('#lang', 'verilog');
+  const sw = await page.evaluate(async () => {
+    const x = await window.schematic.exampleRun;
+    return { status: x.status, top: x.top, tab: document.getElementById('tab-design').textContent,
+      tbTab: document.getElementById('tab-tb').textContent, options: document.getElementById('example').options.length,
+      std: document.getElementById('std').value, synopsys: document.getElementById('synopsys-opt').hidden,
+      script: document.getElementById('script').textContent, keywords: document.querySelectorAll('#vhdl .cm-content span').length };
+  });
+  const okSw = sw.status === 0 && sw.top === 'counter' && sw.tab === 'design.v' && sw.tbTab === 'testbench.v' && sw.options === 8
+    && sw.std === '2012' && sw.synopsys && /read_verilog -sv design\.v/.test(sw.script) && sw.keywords > 10;
+  if (!okSw) failed++;
+  console.log(`${okSw ? 'ok  ' : 'FAIL'} language Verilog: ${sw.tab} / ${sw.tbTab}, ${sw.options} examples, standard ${sw.std}, `
+    + `${sw.keywords} highlighted spans, top ${sw.top}, script ${sw.script.split(';')[0]}`);
+  for (const ex of vexamples) {
+    await page.selectOption('#example', String(ex.index));
+    const r = await page.evaluate(async () => {
+      const x = await window.schematic.exampleRun;
+      return { status: x.status, top: x.top, cells: x.cells, code: window.schematic.getCode(), tb: window.schematic.getTestbench() };
+    });
+    const mods = [...ex.text.matchAll(/^module\s+(\w+)/gm)].map((m) => m[1]);
+    const want = mods[mods.length - 1];
+    const ok = r.status === 0 && r.top === want && r.code === ex.text && r.tb === ex.tb && ex.tb.length > 0;
+    if (!ok) failed++;
+    console.log(`${ok ? 'ok  ' : 'FAIL'} Verilog example ${ex.name} "${ex.title}": exit ${r.status}, top ${r.top} (want ${want}), ${r.cells} cells`);
+  }
+  await page.screenshot({ path: path.join(shots, `${kind}-verilog-accu.png`) });
+  const bad = vexamples[0].text.replace("q <= q + 4'd1;", "q <= q + ;");
+  const e = await run('verilog-error', { vhdl: bad, expectOk: false });
+  const marks = await page.evaluate(() => document.querySelectorAll('#vhdl .cm-lintRange-error').length);
+  const okE = /failed/.test(e.statusText) && marks === 1;
+  if (!okE) failed++;
+  console.log(`${okE ? 'ok  ' : 'FAIL'} Verilog error marked: ${marks} mark, status "${e.statusText}"`);
+  await page.selectOption('#lang', 'vhdl');
+  const back = await page.evaluate(async () => {
+    const x = await window.schematic.exampleRun;
+    return { status: x.status, top: x.top, tab: document.getElementById('tab-design').textContent, std: document.getElementById('std').value };
+  });
+  // The same example as the last one chosen (the accumulator), in VHDL.
+  const okB = back.status === 0 && back.top === 'accu' && back.tab === 'design.vhd' && back.std === '08';
+  if (!okB) failed++;
+  console.log(`${okB ? 'ok  ' : 'FAIL'} back to VHDL: ${back.tab}, standard ${back.std}, top ${back.top}`);
 }
 
 // FPGA targets: loaded on demand; from file:// the page must say why not.
@@ -523,6 +574,14 @@ if (page_url.startsWith('file:')) {
   const ok = /web server/.test(r.statusText);
   if (!ok) failed++;
   console.log(`${ok ? 'ok  ' : 'FAIL'} simulation from disk: ${r.statusText}`);
+  await page.selectOption('#lang', 'verilog');
+  await page.evaluate(() => window.schematic.exampleRun);
+  const rv = await simulate('from-disk-verilog');
+  const okV = /web server/.test(rv.statusText) && /Verilog simulator/.test(rv.statusText);
+  if (!okV) failed++;
+  console.log(`${okV ? 'ok  ' : 'FAIL'} Verilog simulation from disk: ${rv.statusText}`);
+  await page.selectOption('#lang', 'vhdl');
+  await page.evaluate(() => window.schematic.exampleRun);
 } else {
   await page.evaluate(() => { document.getElementById('target').value = 'rtl'; });
   for (const [i, ex] of examples.entries()) {
@@ -646,6 +705,85 @@ if (page_url.startsWith('file:')) {
   if (!ok) failed++;
   console.log(`${ok ? 'ok  ' : 'FAIL'} endless testbench: ${r.statusText}; next run: ${r2.statusText}`);
   await page.evaluate(() => window.schematic.showTab('design'));
+
+  // Verilog simulation (Icarus Verilog): every example runs without errors
+  // with its "done" report; the waveform (VCD) reaches the panel and the
+  // schematic; the netlists of several targets replay the testbench's
+  // inputs with the same outputs as Icarus.
+  await page.selectOption('#lang', 'verilog');
+  await page.evaluate(() => window.schematic.exampleRun);
+  await page.evaluate(() => { document.getElementById('target').value = 'rtl'; });
+  const REPLAY = { '01-counter': ALL_TARGETS, '06-shift-register': ['rtl', 'gates-nand', 'ecp5', 'gowin', 'xilinx', 'cells-ihp'],
+    '07-fsm': ['rtl', 'generic', 'gatemate', 'cells-sky130'], '08-accu': ['rtl', 'generic', 'ice40', 'cells-gf180'],
+    '04-ripple-adder': ['rtl', 'xilinx'], '05-alu': ['rtl', 'gates-all'] };
+  for (const ex of vexamples) {
+    await page.selectOption('#example', String(ex.index));
+    await page.evaluate(() => window.schematic.exampleRun);
+    const r = await simulate(`verilog-${ex.name}`);
+    const ann = await page.evaluate(() => window.schematic.annotated);
+    const ok = r.status === 0 && r.errors === 0 && r.reports >= 1 && r.wave > 0 && /^simulated to/.test(r.statusText)
+      && ann && ann.nets === ann.of;
+    if (!ok) failed++;
+    console.log(`${ok ? 'ok  ' : 'FAIL'} simulate Verilog ${ex.name}: ${r.top}, ${r.statusText}, VCD ${r.wave} bytes, `
+      + `schematic ${ann ? `${ann.nets} of ${ann.of} nets` : 'no values'}`);
+    if (ex.name === '01-counter') {
+      // Surfer with the VCD file.
+      await page.click('#pane-wave');
+      const shown = await page.evaluate(() => window.schematic.surferShown.then(() => true, (e) => String(e)));
+      await page.waitForTimeout(2500);
+      const frame = page.frames().find((f) => /surfer\/index\.html$/.test(f.url()));
+      const msg = frame ? await frame.evaluate(() => document.getElementById('msg')?.textContent || null) : 'no frame';
+      const okS = shown === true && !msg;
+      if (!okS) failed++;
+      console.log(`${okS ? 'ok  ' : 'FAIL'} Surfer with a VCD file: ${shown === true ? 'shown' : shown}${msg ? `, says "${msg}"` : ''}`);
+      await page.screenshot({ path: path.join(shots, `${kind}-surfer-verilog.png`) });
+      await page.click('#pane-schematic');
+      await page.screenshot({ path: path.join(shots, `${kind}-waveview-verilog.png`) });
+    }
+    const rows = [];
+    for (const t of REPLAY[ex.name] || []) {
+      await page.evaluate((v) => { document.getElementById('target').value = v; }, t);
+      await page.evaluate(() => window.schematic.show());
+      const x = await page.evaluate(() => window.schematic.interactive.replay());
+      const okR = x && x.checked > 0 && x.wrong === 0 && x.unknown <= 1;
+      if (!okR) failed++;
+      rows.push(`${okR ? '' : 'FAIL '}${t} ${x ? `${x.checked}/${x.wrong}/${x.unknown}` : 'no instance'}`);
+      if (x && x.firstWrong.length) rows.push(x.firstWrong.join('; '));
+    }
+    await page.evaluate(() => { window.schematic.interactive.start(false); document.getElementById('target').value = 'rtl'; });
+    if (rows.length) {
+      const okAll = !rows.some((x) => x.startsWith('FAIL'));
+      console.log(`${okAll ? 'ok  ' : 'FAIL'} Verilog replay ${ex.name} (checked/wrong/unknown): ${rows.join(', ')}`);
+    }
+  }
+  // Messages: a failing check marked in the testbench with its time; a
+  // compile error marked in the design; a testbench without $finish is
+  // stopped (stop time, else the time limit).
+  const vc = vexamples[0];
+  await page.selectOption('#example', String(vc.index));
+  await page.evaluate(() => window.schematic.exampleRun);
+  let v = await simulate('verilog-error-check', { tb: vc.tb.replace("q !== 4'd15 || max", "q !== 4'd14 || max") });
+  let vm = await page.evaluate(() => { window.schematic.showTab('testbench'); return [...document.querySelectorAll('#tb .cm-lintRange-error')].length; });
+  const hover = await page.evaluate(() => window.schematic.lastSim && window.schematic.lastSim.log.includes('counter should be at 15'));
+  ok = v.errors === 1 && /1 error/.test(v.statusText) && vm === 1 && hover;
+  if (!ok) failed++;
+  console.log(`${ok ? 'ok  ' : 'FAIL'} Verilog $error: ${v.statusText}, ${vm} mark in the testbench`);
+  v = await simulate('verilog-compile-error', { vhdl: vc.text.replace('output wire       max', 'output wire       max,') });
+  vm = await page.evaluate(() => { window.schematic.showTab('design'); return document.querySelectorAll('#vhdl .cm-lintRange-error').length; });
+  ok = v.stage === 'compilation' && /compilation failed/.test(v.statusText) && vm >= 1;
+  if (!ok) failed++;
+  console.log(`${ok ? 'ok  ' : 'FAIL'} Verilog compile error: ${v.statusText}, ${vm} mark(s) in the design`);
+  v = await simulate('verilog-stop', { vhdl: vc.text, tb: vc.tb.replace('    $finish;\n', ''), stop: '1 us' });
+  ok = v.status === 0 && /simulated to 1 us/.test(v.statusText);
+  if (!ok) failed++;
+  console.log(`${ok ? 'ok  ' : 'FAIL'} Verilog stop time: ${v.statusText}`);
+  v = await simulate('verilog-endless', { tb: vc.tb.replace('    $finish;\n', ''), stop: '', timeoutMs: 4000 });
+  const v2 = await simulate('verilog-after-endless', { tb: vc.tb });
+  ok = v.timeout && /stopped after 4 s/.test(v.statusText) && v2.status === 0 && v2.wave > 0;
+  if (!ok) failed++;
+  console.log(`${ok ? 'ok  ' : 'FAIL'} Verilog endless testbench: ${v.statusText}; next run: ${v2.statusText}`);
+  await page.selectOption('#lang', 'vhdl');
+  await page.evaluate(() => window.schematic.exampleRun);
 }
 await page.evaluate(() => { document.getElementById('target').value = 'rtl'; });
 await browser.close();

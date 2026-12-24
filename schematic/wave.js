@@ -326,6 +326,8 @@ const WaveView = (() => {
         const keep = st.fst && JSON.stringify(st.fst.scopes.map((s) => s.name)) === JSON.stringify(fst.scopes.map((s) => s.name));
         const open = new Set();
         if (keep) (function walk(items, p) { for (const it of items) if (it.type === 'scope') { if (it.open) open.add(`${p}/${it.name}`); walk(it.children, `${p}/${it.name}`); } })(st.items, '');
+        // The cursor stays where it was (in time, also with another unit).
+        if (keep && st.fst.timescale !== fst.timescale) st.cursor = Math.round(st.cursor * 10 ** (st.fst.timescale - fst.timescale));
         st.fst = fst;
         st.end = fst.end;
         st.items = buildItems(fst.scopes, 0, true);
